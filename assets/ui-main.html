@@ -673,8 +673,14 @@ window.onSteerKey = function (code, flag, down) {
 
 /* 快捷卡片：按钮文字和动作目标都来自 acts.js 的 REG，这里只负责布局和交互。
    data-from="1" 表示从 opt 的第 1 项开始（第 0 项是开关行，单独渲染）。 */
+var lastSig = '';        /* 上次 onData 的内容签名：数据没变就不重置 settle */
 window.onData = function (d) {
-  settle = 60;   /* 有数据进来就画 2 秒，足够平滑过渡收敛 */
+  /* 停车时 538 个字段一个都不变（实测），每秒都重置 settle 的话页面永远停不下来。
+     只有内容真的变了才画 2 秒；行驶中数据在变，照常一直画。 */
+  var sig = JSON.stringify(d);
+  if (sig !== lastSig) {
+    lastSig = sig; settle = 60;
+  }
   Pet.data(d);   /* 宠物状态 + Live2D 模型路径都在这里面 */
   if (d.gpsPerm != null) gpsPerm = d.gpsPerm;
   if (d.boot != null) bootText = d.boot;

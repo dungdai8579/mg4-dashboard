@@ -336,8 +336,11 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
   /* ---------- 数据入口 ---------- */
   function n(v, d) { return (v == null || isNaN(v)) ? '--' : Number(v).toFixed(d == null ? 1 : d); }
 
+  var gear = 0;
   window.onData = function (d) {
-    settle = 60;   /* 有数据进来就画 2 秒，足够平滑过渡收敛 */
+    if (d.GEAR != null) gear = Number(d.GEAR);
+    /* P 档副屏被 QNX 接管（看不见），不重绘；N / D / R 才画 */
+    if (gear !== 2) settle = 60;
     var v = (d.SPEED == null || isNaN(d.SPEED)) ? 0 : Number(d.SPEED);
     spdTgt = v;   /* 车速只驱动外圈刻度与弧 */
     spdEl.textContent = (d.IPK_TRIPMETER_TRIP1 == null || isNaN(d.IPK_TRIPMETER_TRIP1))
