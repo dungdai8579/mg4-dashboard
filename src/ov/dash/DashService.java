@@ -1106,6 +1106,8 @@ public class DashService extends Service {
             copyAsset("acts.js", new File(baseDir, "acts.js"));
             /* pet.js 同理：宠物（含 Live2D）逻辑都在它里面，漏了它页面上没有宠物 */
             copyAsset("pet.js", new File(baseDir, "pet.js"));
+            /* voice.js：VOICE 语音封装（TTS 播报 + SSE 语音事件） */
+            copyAsset("voice.js", new File(baseDir, "voice.js"));
             copyAsset("keys.txt", new File(baseDir, "keys.txt"));
             writeStamp(stamp, cur);
             Log.e(TAG, "assets synced " + (old.isEmpty() ? "(new)" : old) + " -> " + cur);
@@ -1129,6 +1131,7 @@ public class DashService extends Service {
             copyAsset("ui-cluster.html", new File(dlDir, "ui-cluster.html"));
             copyAsset("acts.js", new File(dlDir, "acts.js"));
             copyAsset("pet.js", new File(dlDir, "pet.js"));
+            copyAsset("voice.js", new File(dlDir, "voice.js"));
         }
         /* 宠物模板：用户目录没有 pet.png 时才放一份，方便直接看到/替换。
            已有则不碰（用户自己的图不能被覆盖）。 */
