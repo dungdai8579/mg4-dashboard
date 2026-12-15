@@ -31,6 +31,9 @@ final class Config {
     /** 安装 APK 时指定的 installer 包名：车机 launcher 只认商店装出来的包。
      *  商店改名或者不需要桌面图标时可以改这里，不用重新编译。 */
     String installInstaller = "com.zone.hmi.appstore";
+    /** Live2D 模型 json 的绝对路径（固定在 Download/ov.dash/live2d/model 下）；
+     *  空 = 用内置的 2D 宠物。 */
+    String live2d = "";
 
     /** 行程记录：默认内部目录；选 usb 但没插盘时不降级、不记录。 */
     boolean tripEnabled = true;
@@ -101,6 +104,7 @@ final class Config {
         c.topCheckMs = o.optInt("topCheckMs", c.topCheckMs);
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
+        c.live2d = o.optString("live2d", c.live2d);
         JSONObject h = o.optJSONObject("http");
         if (h != null) {
             c.httpEnabled = h.optBoolean("enabled", c.httpEnabled);
@@ -151,6 +155,7 @@ final class Config {
             o.put("refresh", refresh);
             o.put("topCheckMs", topCheckMs);
             o.put("overlayClickable", overlayClickable);
+            o.put("live2d", live2d == null ? "" : live2d);
             JSONObject h = new JSONObject();
             h.put("enabled", httpEnabled);
             h.put("port", httpPort);

@@ -27,6 +27,7 @@
    静态标签会命中 WebView 缓存，改完 js 车机上还是跑旧版本。
    每次加载拼一个新 query，URL 变了就绝对不会用缓存。 */
 document.write('<script src="acts.js?v=' + Date.now() + '"><\/script>');
+document.write('<script src="pet.js?v=' + Date.now() + '"><\/script>');
 </script>
 <script>
 (function(){
@@ -36,6 +37,10 @@ var W = 1280, H = 660;
 var cvs = document.getElementById('c');
 cvs.width = W; cvs.height = H;
 var ctx = cvs.getContext('2d');
+var Pet = window.Pet || { R: 32, focus: false, on: false,
+  init: function () {}, data: function () {}, draw: function () {}, fit: function () {},
+  touchStart: function () { return false; }, touchMove: function () { return false; },
+  touchEnd: function () { return false; } };   /* 桌面宠物：pet.js 提供 */
 
 /* 按宽度等比缩放。不能用 min(vw/W, vh/H)：overlayClickable 时窗口被裁到
    700 物理（~622 CSS），设计上就是只露出一部分 canvas，按高度算会把整界面缩成一小块。
@@ -67,19 +72,12 @@ function fitCanvas() {
   cvs.style.top = PET_CROPPED ? (-TOP_Y * s).toFixed(1) + 'px' : '10px';
   /* 位图尺寸变化会重置上下文状态，setTransform 必须在赋值之后 */
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  Pet.fit(s);                          /* Live2D 层跟 #c 同尺寸同位置 */
 }
 window.addEventListener('resize', fitCanvas);
 fitCanvas();
 
 
-/* 把宠物中心钳在可见区边界：允许图片一半出界（能拖到边），但整只不会消失 */
-function clampPet() {
-  if (petPX === null) return;
-  var top = PET_CROPPED ? 46 : 0;
-  var bot = PET_CROPPED ? 513 : 660;
-  petPX = Math.max(0, Math.min(W, petPX));
-  petPY = Math.max(top, Math.min(bot, petPY));
-}
 
 /* ---- 卡片布局 ---- */
 var PAD = 25;
@@ -95,6 +93,9 @@ var PLOT_TOP = TOP_Y;
 var PLOT_BOT = BOT_Y - INFO_H - GAP;
 var CARD_H = (PLOT_BOT - PLOT_TOP - GAP) / 2;
 
+/* 桌面宠物（pet.js）：默认位置在罗盘卡左下角 */
+Pet.init({ W: W, H: H, homeX: COL2_X + Pet.R + 22, homeY: PLOT_BOT - Pet.R - 20 });
+
 /* ---- 数据 ---- */
 var MAX_SAMPLES = 20000;
 var samples = [];
@@ -104,11 +105,6 @@ var soc = 78, range = 0, accel = 0, trip = 0;
 var current = 0, voltage = 0, alt = 0, gear = 0;
 var steer = 0;                 /* PILOT_STEERING_ANGLE，±510° */
 var autoHold = false;          /* D 档踩停自动驻车（IAUTOHOLDSYSSTS=1） */
-var PET_CUSTOM = new Image();                       /* Download 目录自定义脸底图 */
-var PET_CUSTOM_OK = false;
-PET_CUSTOM.onload = function () { PET_CUSTOM_OK = true; };
-PET_CUSTOM.onerror = function () { PET_CUSTOM_OK = false; };
-PET_CUSTOM.src = "file:///sdcard/Download/ov.dash/pet.png?v=" + Date.now();
 var mapScale = 0;             /* 轨迹图比例尺（像素/米） */
 var mapCx = 0, mapCy = 0;     /* 轨迹图中心（米，相对轨迹第一个点） */
 var dotX = null, dotY = null; /* 当前位置的屏幕坐标 */
@@ -271,219 +267,7 @@ function bearingText(b) {
 }
 
 
-/* ==========================================================================
-   驾驶宠物：罗盘卡左下角的小脸
-   纯线条，无填充。状态量驱动（车速/电量/档位/转向），不会一乍一乍。
-   ========================================================================== */
-var petBreath = 0;
-var petPX = null, petPY = null, LAST_DT = 0.033;
-var PET_R = 32;                       /* 宠物命中/绘制半径 */
-var petUserMoved = false;             /* 用户拖过就不再自动归位 */
-var petFocus = false;                 /* 专注模式：只画宠物 */
-var petHit = null;                     /* 当前宠物可点区域（相对锚点的矩形），绘制时更新 */
-
-/* 拖动位置存 localStorage：重启/重载后恢复到用户拖过的位置 */
-function loadPetPos() {
-  try {
-    var s = localStorage.getItem('petPos');
-    if (!s) return;
-    var p = JSON.parse(s);
-    if (typeof p.x === 'number' && typeof p.y === 'number'
-        && isFinite(p.x) && isFinite(p.y)) {
-      petPX = p.x; petPY = p.y; petUserMoved = true;
-    }
-    petFocus = localStorage.getItem('petFocus') === '1';
-    clampPet();                        /* 旧坐标可能落在当前不可见区，钳回来 */
-  } catch (e) { /* file:// 下 localStorage 可能被禁，忽略 */ }
-}
-function savePetPos() {
-  try {
-    localStorage.setItem('petPos', JSON.stringify({ x: petPX, y: petPY }));
-    localStorage.setItem('petFocus', petFocus ? '1' : '0');
-  } catch (e) { /* 同上 */ }
-}
-loadPetPos();
-
-/* 宠物固定在轨迹卡（罗盘）左下角，不再沿轨迹满屏遛弯。
- * extraTilt 传 0：头只跟方向盘（drawPet 内部那一路），不再叠加移动方向，
- * 否则打方向盘和"走路歪头"两种旋转混在一起，看不出是跟着方向盘转。 */
-function drawPetFixed() {
-  var R = PET_R;
-  var tx = COL2_X + R + 22;
-  var ty = PLOT_BOT - R - 20;
-  if (petPX === null) { petPX = tx; petPY = ty; }
-  if (!petUserMoved) {                 /* 用户没拖过才回到默认左下角 */
-    var k = 1 - Math.pow(0.06, LAST_DT || 0.033);
-    petPX += (tx - petPX) * Math.min(0.5, k);
-    petPY += (ty - petPY) * Math.min(0.5, k);
-  }
-  drawPet(petPX, petPY, R, 0);
-}
-
-function petRGB(pct) {
-  if (pct >= 80) return '0,229,180';
-  if (pct >= 60) return '0,229,255';
-  if (pct >= 40) return '170,225,70';
-  if (pct >= 20) return '255,167,38';
-  return '255,72,72';
-}
-
-function drawPet(x, y, R, extraTilt) {
-  /* P 档、或 D 档自动驻车激活时闭眼 */
-  var asleep = gear === 2 || (gear === 5 && autoHold), rev = gear === 3, neutral = gear === 4;
-  var spd = Math.max(0, speed);
-  var col = 'rgba(' + petRGB(soc) + ',';
-  var tired = soc < 20, low = soc < 40, half = soc < 60;
-
-  var tilt = steer / 510 * 0.66 + (extraTilt || 0);
-  if (rev) tilt = -0.34;
-
-  var dy = 0;
-  if (asleep) dy += R * 0.05;
-  if (tired) dy += R * 0.070; else if (low) dy += R * 0.028;
-
-  ctx.save();
-  ctx.translate(x, y + dy);
-  ctx.rotate(tilt);
-
-  /* 脸 + 耳：自定义 PNG 时头方块显示直径 3.5R，五官跟着头方块缩放；否则画原线条脸。
-   * 头方块 = 图片短边见方的区域：竖图在顶部居中、横图在左边居中、方图整张。 */
-  var hr = R;                                          /* 五官用的头半径 */
-  if (PET_CUSTOM_OK) {
-    var iw = PET_CUSTOM.naturalWidth, ih = PET_CUSTOM.naturalHeight;
-    var s = Math.min(iw, ih);                          /* 短边 = 头方块边长 */
-    hr = R * 1.75;                                     /* 头方块显示半径 */
-    var k = 2 * hr / s;                                 /* 图片 -> 画布缩放 */
-    /* 头方块中心在图片里的像素位置 */
-    var hcx = ih > iw ? iw / 2 : (iw > ih ? s / 2 : iw / 2);
-    var hcy = ih > iw ? s / 2 : (iw > ih ? ih / 2 : ih / 2);
-    ctx.drawImage(PET_CUSTOM, -hcx * k, -hcy * k, iw * k, ih * k);  /* 完全按图片原样绘制 */
-    petHit = { x: -hcx * k, y: -hcy * k, w: iw * k, h: ih * k };
-  } else {
-    petHit = null;                       /* 回退线条脸用圆形热区 */
-    ctx.beginPath();
-    ctx.ellipse(0, 0, R, R * 0.94, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = col + (asleep ? '.45)' : '.90)');
-    ctx.lineWidth = R * 0.026;
-    ctx.stroke();
-    [-1, 1].forEach(function (d) {
-      var eb = d * R * 0.60;
-      ctx.beginPath();
-      ctx.moveTo(eb - R * 0.20 * d, -R * 0.70);
-      ctx.lineTo(eb + R * 0.05 * d, -R * 1.16);
-      ctx.lineTo(eb + R * 0.21 * d, -R * 0.66);
-      ctx.strokeStyle = col + (asleep ? '.50)' : '.90)');
-      ctx.lineWidth = R * 0.034;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    });
-  }
-
-  /* 呼吸缩放只作用于五官，底图不缩放：否则底图边缘在亚像素间抖动，出现闪烁的细线 */
-  var br = asleep ? 1 + Math.sin(petBreath * Math.PI) * 0.008 : 1;
-  ctx.scale(br, br);
-
-  /* 眼睛 */
-  var look = rev ? -hr * 0.34 : steer / 510 * hr * 0.30;
-  var ex = Math.min(1, spd / 130);
-  var er = hr * (0.112 + ex * 0.098);
-  var ey = -hr * 0.10, gap = hr * 0.42;
-  var lid = tired ? 0.34 : low ? 0.66 : half ? 0.86 : 1;
-
-  [-1, 1].forEach(function (d) {
-    var px = d * gap + look;
-    if (asleep || neutral) {
-      ctx.beginPath();
-      if (asleep) { ctx.moveTo(px - er, ey); ctx.quadraticCurveTo(px, ey + er * 0.72, px + er, ey); }
-      else { ctx.moveTo(px - er, ey); ctx.lineTo(px + er, ey); }
-      ctx.strokeStyle = col + '.80)';
-      ctx.lineWidth = hr * 0.026;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-    } else {
-      if (lid < 1) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(px - er * 2, ey - er * 2 + er * 2 * (1 - lid), er * 4, er * 4);
-        ctx.clip();
-      }
-      ctx.beginPath();
-      ctx.ellipse(px, ey, er, er * 1.05, 0, 0, Math.PI * 2);
-      ctx.fillStyle = col + (tired ? '.78)' : '.92)');
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px - er * 0.32, ey - er * 0.36, er * 0.30, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
-      ctx.fill();
-      if (lid < 1) ctx.restore();
-      if (rev) {
-        ctx.beginPath();
-        ctx.arc(px - er * 0.30, ey, er * 0.42, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(8,24,36,.88)';
-        ctx.fill();
-      }
-    }
-  });
-
-  /* 腮红 */
-  if (!asleep && !neutral) {
-    [-1, 1].forEach(function (d) {
-      ctx.beginPath();
-      ctx.ellipse(d * hr * 0.60, hr * 0.14, hr * 0.14, hr * 0.085, 0, 0, Math.PI * 2);
-      ctx.fillStyle = col + '.38)';
-      ctx.fill();
-    });
-  }
-
-  /* 嘴 */
-  var my = hr * 0.40;
-  ctx.strokeStyle = col + (asleep ? '.60)' : '.90)');
-  ctx.lineWidth = hr * 0.026;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (asleep) {
-    ctx.moveTo(-hr * 0.11, my);
-    ctx.quadraticCurveTo(0, my + hr * 0.06, hr * 0.11, my);
-    ctx.stroke();
-  } else if (neutral) {
-    ctx.moveTo(-hr * 0.09, my);
-    ctx.lineTo(hr * 0.09, my);
-    ctx.stroke();
-  } else if (rev) {
-    ctx.ellipse(0, my, hr * 0.085, hr * 0.10, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (ex > 0.34) {
-    ctx.ellipse(0, my, hr * (0.090 + ex * 0.060), hr * (0.070 + ex * 0.095), 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (tired) {
-    ctx.moveTo(-hr * 0.15, my + hr * 0.05);
-    ctx.quadraticCurveTo(0, my - hr * 0.05, hr * 0.15, my + hr * 0.05);
-    ctx.stroke();
-  } else if (low) {
-    ctx.moveTo(-hr * 0.13, my);
-    ctx.lineTo(hr * 0.13, my);
-    ctx.stroke();
-  } else {
-    ctx.arc(0, my - hr * 0.14, hr * 0.20, Math.PI * 0.22, Math.PI * 0.78);
-    ctx.stroke();
-  }
-
-  /* Zzz */
-  if (asleep) {
-    ctx.font = '600 ' + (hr * 0.34) + 'px -apple-system, sans-serif';
-    ctx.fillStyle = col + '.50)';
-    ctx.textAlign = 'left';
-    for (var i = 0; i < 3; i++) {
-      var a = (petBreath * 0.5 + i * 0.42) % 1;
-      ctx.globalAlpha = 0.65 * (1 - a);
-      ctx.fillText('z', hr * 0.70 + a * hr * 0.30, -hr * 0.62 - a * hr * 0.55);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  ctx.restore();
-}
+var LAST_DT = 0.033;   /* loop 每帧赋值，Pet.draw 用 */
 
 function drawCompass(x, y, w, h) {
   card(x, y, w, h);
@@ -830,14 +614,14 @@ function optimistic(hit) {
 function draw() {
   ctx.clearRect(0, 0, W, H);
 
-  if (!petFocus) {
+  if (!Pet.focus) {
     drawSeries(SERIES[0], COL1_X, PLOT_TOP, COL1_W, CARD_H);
     drawSeries(SERIES[1], COL1_X, PLOT_TOP + CARD_H + GAP, COL1_W, CARD_H);
     drawCompass(COL2_X, PLOT_TOP, COL2_W, PLOT_BOT - PLOT_TOP);
     drawInfo();
   }
   drawCard();        /* 卡片画完再画宠物，宠物就压在卡片上面 */
-  drawPetFixed();
+  Pet.draw(ctx, LAST_DT);
 }
 
 var last = 0, settle = 90;
@@ -849,7 +633,6 @@ function loop(ts) {
   last = ts;
   LAST_DT = dt;
   speed += (targetSpeed - speed) * Math.min(1, dt * 2.6);
-  petBreath = (petBreath + dt * 0.45) % 2;
   /* 没新数据、过渡也收敛了：整帧跳过，停车时几乎不耗 CPU */
   if (settle <= 0) { requestAnimationFrame(loop); return; }
   settle--;
@@ -892,6 +675,7 @@ window.onSteerKey = function (code, flag, down) {
    data-from="1" 表示从 opt 的第 1 项开始（第 0 项是开关行，单独渲染）。 */
 window.onData = function (d) {
   settle = 60;   /* 有数据进来就画 2 秒，足够平滑过渡收敛 */
+  Pet.data(d);   /* 宠物状态 + Live2D 模型路径都在这里面 */
   if (d.gpsPerm != null) gpsPerm = d.gpsPerm;
   if (d.boot != null) bootText = d.boot;
   targetSpeed = d.SPEED == null ? 0 : d.SPEED;
@@ -957,13 +741,8 @@ window.onData = function (d) {
 };
 
 
-/* ---- 宠物触摸：拖动 + 点击切换专注模式 ----
- * CSS 尺寸和 canvas 内部坐标不一致，触摸点按缩放比换算。
- * 位移/时长都小的算点击，否则算拖动，避免拖完误触发切换。 */
+/* ---- 触摸：卡片命中优先，剩下的交给宠物（拖动/点击在 pet.js 里）---- */
 (function () {
-  var dragging = false, moved = false;
-  var startX = 0, startY = 0, startT = 0, offX = 0, offY = 0;
-
   function pt(e) {
     var r = cvs.getBoundingClientRect();
     var t = e.touches && e.touches[0] ? e.touches[0] : e.changedTouches[0];
@@ -971,14 +750,6 @@ window.onData = function (d) {
       x: (t.clientX - r.left) / r.width * W,
       y: (t.clientY - r.top) / r.height * H
     };
-  }
-  function onPet(p) {
-    var x = p.x - petPX, y = p.y - petPY;
-    if (petHit) {
-      return x >= petHit.x && x <= petHit.x + petHit.w
-          && y >= petHit.y && y <= petHit.y + petHit.h;
-    }
-    return x * x + y * y <= (PET_R * 1.5) * (PET_R * 1.5);
   }
 
   document.addEventListener('touchstart', function (e) {
@@ -995,34 +766,17 @@ window.onData = function (d) {
       e.preventDefault();
       return;
     }
-    if (!onPet(p)) return;
-    dragging = true;
-    moved = false;
-    startX = p.x; startY = p.y; startT = Date.now();
-    offX = petPX - p.x; offY = petPY - p.y;
+    if (!Pet.touchStart(p)) return;
     e.preventDefault();
   }, { passive: false });
 
   document.addEventListener('touchmove', function (e) {
-    if (!dragging) return;
-    var p = pt(e);
-    if (Math.abs(p.x - startX) + Math.abs(p.y - startY) > 8) moved = true;
-    petPX = p.x + offX;
-    petPY = p.y + offY;
-    petUserMoved = true;
-    clampPet();                        /* 不让拖进不可见区 */
+    if (!Pet.touchMove(pt(e))) return;
     e.preventDefault();
   }, { passive: false });
 
   document.addEventListener('touchend', function (e) {
-    if (!dragging) return;
-    dragging = false;
-    if (moved) {
-      savePetPos();                    /* 拖动结束持久化位置 */
-    } else if (Date.now() - startT < 400) {
-      petFocus = !petFocus;            /* 点击切换专注模式 */
-      savePetPos();                    /* 专注状态也持久化 */
-    }
+    if (!Pet.touchEnd()) return;
     e.preventDefault();
   }, { passive: false });
 })();

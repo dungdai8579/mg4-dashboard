@@ -36,6 +36,7 @@ MIME = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
     ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
     ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".woff2": "font/woff2", ".ttf": "font/ttf",
@@ -46,6 +47,8 @@ MIME = {
 #   cluster.png 副屏（1280×768）
 #   app.png     应用内（主屏 1920×1080）
 _BG_DIR = os.path.join(ROOT, "dev", "bg")
+# 本地预览的 Live2D 资源：/live2d/... → dev/live2d/...（模型 + 3 个 js，不进 APK）
+LIVE2D_DIR = os.path.join(ROOT, "dev", "live2d")
 BG = {
     "0": os.path.join(_BG_DIR, "main.png"),
     "1": os.path.join(_BG_DIR, "cluster.png"),
@@ -320,6 +323,19 @@ DASH_MOCK = """
   }
 
   window.dash = {
+    /* Live2D 扩展的假接口：预览里也能点 */
+    live2dStatus: function () { return JSON.stringify({ ready: true }); },
+    live2dModels: function () {
+      return JSON.stringify([
+        "/sdcard/Download/ov.dash/live2d/model/mark/runtime/mark_free_t04.model3.json"
+      ]);
+    },
+    live2dSet: function (p) { cfg.live2d = p || ""; return ""; },
+    live2dZips: function () { return JSON.stringify([]); },
+    live2dImportZip: function (p) { return ""; },
+    installLive2D: function () {
+      if (window.onLive2DInstall) window.onLive2DInstall("预览：运行时已就绪", false);
+    },
     info: function () {
       return JSON.stringify({
         root: "/sdcard/Android/media/ov.dash",
@@ -843,6 +859,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(u.query)
         path = u.path
 
+        # Live2D 实验页：/live2d/<dev/live2d 下的相对路径>
+        if path.startswith("/live2d/"):
+            rel = urllib.parse.unquote(path[len("/live2d/"):])
+            f = os.path.normpath(os.path.join(LIVE2D_DIR, rel))
+            if f.startswith(LIVE2D_DIR + os.sep) and os.path.isfile(f):
+                with open(f, "rb") as fh:
+                    data = fh.read()
+                ctype = MIME.get(os.path.splitext(f)[1].lower(), "application/octet-stream")
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
         if path == "/files/list":
             p = (q.get("path") or ["/sdcard/Download"])[0]
             self.send_json(fs_list(p))
@@ -903,8 +935,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 aec_v = float(aec[0]) if aec else None
             except ValueError:
                 spd_v = soc_v = aec_v = None
-            body = json.dumps(mock(slot, int(time.time()), spd_v, soc_v, desk, aec_v),
-                              ensure_ascii=False)
+            obj = mock(slot, int(time.time()), spd_v, soc_v, desk, aec_v)
+            # 预览里 Live2D 模型走本地 http（车机上是 /sdcard 下的绝对路径）
+            obj["l2d"] = ("http://" + self.headers.get("Host", "127.0.0.1:8765")
+                          + "/live2d/model/mark/runtime/mark_free_t04.model3.json")
+            body = json.dumps(obj, ensure_ascii=False)
             self.send_text(body, ctype="application/json; charset=utf-8")
             return
 

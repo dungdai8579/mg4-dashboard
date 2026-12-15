@@ -1,7 +1,8 @@
 build/
 
-# 构建产物不进库，APK 走 release
+# 构建产物不进库，APK / Live2D 扩展包走 release
 *.apk
+live2d.zip
 
 __pycache__/
 *.pyc

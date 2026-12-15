@@ -280,6 +280,7 @@
       <div class="tab on" data-pane="trips">行程</div>
       <div class="tab" data-pane="config">配置</div>
       <div class="tab" data-pane="http">接口</div>
+      <div class="tab" data-pane="ext">扩展</div>
       <div class="tab" data-pane="about">关于</div>
     </div>
     <div class="rail-b">
@@ -461,6 +462,38 @@
           </div>
         </div>
 
+      </div>
+    </div>
+
+    <!-- ============ 扩展 ============ -->
+    <div class="pane" id="pane-ext">
+      <div class="grid2">
+        <div class="box" style="grid-column:1/-1">
+          <div class="box-h"><div class="box-t">桌面宠物<span class="tag">live2d</span></div></div>
+          <div class="row">
+            <div class="k">状态</div>
+            <div class="v ver-v"><span id="l2d-lib">检测中…</span>
+              <button class="icon-btn" id="btn-l2d-refresh" title="刷新">
+                <svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="row" id="row-l2d-model" style="cursor:pointer">
+            <div class="k">模型</div>
+            <div class="v"><span id="l2d-model" class="url">—</span></div>
+          </div>
+          <div class="row">
+            <div class="k">操作</div>
+            <div class="v ver-v">
+              <button class="upd solo" id="btn-l2d-install">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
+                下载支持包
+              </button>
+            </div>
+          </div>
+          <div class="hint">支持 .model3.json 模型（Cubism 3/4）</div>
+        </div>
+
         <div class="box" style="grid-column:1/-1">
           <div class="box-h"><div class="box-t">车机控制<span class="tag">CarCmd</span></div></div>
           <div class="row">
@@ -604,6 +637,7 @@ function switchTab(name) {
   }
   if (name === 'trips') loadTrips();
   if (name === 'http') refreshCarCmd();
+  if (name === 'ext') { refreshL2D(); refreshCarCmd(); }
   if (name === 'about') {
     renderAdb();
     /* 每次进来都重新查一遍，不复用上次的结果 */
@@ -1559,6 +1593,92 @@ function refreshCarCmd() {
 }
 
 document.getElementById('btn-carcmd-refresh').onclick = refreshCarCmd;
+
+/* 桌面宠物（Live2D）：支持包状态 + 模型选择（模型 json 固定在 live2d/model 下） */
+function refreshL2D() {
+  var v = document.getElementById('l2d-lib');
+  var m = document.getElementById('l2d-model');
+  if (!window.dash || !dash.live2dStatus) { v.textContent = '预览环境不支持'; return; }
+  var ready = false;
+  try { ready = JSON.parse(dash.live2dStatus()).ready; }
+  catch (e) { v.textContent = '检测失败'; v.style.color = '#ffb74d'; return; }
+  var cur = (cfg && cfg.live2d) || '';
+  if (ready) {
+    v.textContent = cur ? '已启用' : '已安装';
+    v.style.color = cur ? '' : '#ffb74d';
+  } else {
+    v.textContent = '未安装';
+    v.style.color = '#ffb74d';
+  }
+  m.textContent = cur ? cur.split('/').pop() : '内置宠物';
+  m.title = cur;
+}
+
+document.getElementById('btn-l2d-refresh').onclick = refreshL2D;
+
+document.getElementById('btn-l2d-install').onclick = function () {
+  if (!window.dash || !dash.installLive2D) { toast('预览环境不支持', true); return; }
+  toast('开始下载 Live2D 运行时…');
+  dash.installLive2D();
+};
+
+window.onLive2DInstall = function (text, bad) { toast(text, bad); refreshL2D(); };
+
+function pickModel(p) {
+  var err = '';
+  try { err = dash.live2dSet(p || ''); } catch (e) { err = String(e); }
+  if (err) { toast('设置失败：' + err, true); return; }
+  if (cfg) cfg.live2d = p || '';
+  toast(p ? ('已启用 ' + p.split('/').pop()) : '已清除，回到内置宠物');
+  refreshL2D();
+}
+
+function openModelSheet() {
+  if (!window.dash || !dash.live2dModels) { toast('预览环境不支持', true); return; }
+  var list = [];
+  try { list = JSON.parse(dash.live2dModels()); } catch (e) { list = []; }
+  var cur = (cfg && cfg.live2d) || '';
+  document.getElementById('sheet-h').textContent = '选择模型';
+  var b = document.getElementById('sheet-b');
+  b.innerHTML = '';
+  /* 第一项：不用 Live2D，回内置宠物 */
+  var off = el('div', cur ? 'sheet-i' : 'sheet-i on', '内置宠物（不用 Live2D）');
+  off.onclick = function () { closeSheet(); pickModel(''); };
+  b.appendChild(off);
+  if (!list.length) {
+    b.appendChild(el('div', 'sheet-g', '/sdcard/Download/ov.dash/live2d/model'));
+    b.appendChild(el('div', 'sheet-i', '没有找到 *.model3.json'));
+  }
+  list.forEach(function (p) {
+    var it = el('div', cur === p ? 'sheet-i on' : 'sheet-i', p.split('/').pop());
+    it.onclick = function () { closeSheet(); pickModel(p); };
+    b.appendChild(it);
+  });
+  /* /sdcard/Download 下的 zip：选了就解压导入 */
+  var zips = [];
+  try { zips = JSON.parse(dash.live2dZips()); } catch (e) { zips = []; }
+  if (zips.length) {
+    b.appendChild(el('div', 'sheet-g', '从 zip 导入（/sdcard/Download）'));
+    zips.forEach(function (p) {
+      var it = el('div', 'sheet-i', p.split('/').pop());
+      it.onclick = function () { closeSheet(); importZip(p); };
+      b.appendChild(it);
+    });
+  }
+  document.getElementById('mask').className = 'mask show';
+  document.getElementById('sheet').className = 'sheet show';
+}
+
+/* zip → 解压到 live2d/model/<名字>/ → 自动启用里面的 model3.json */
+function importZip(p) {
+  toast('正在解压 ' + p.split('/').pop() + ' …');
+  var r = '';
+  try { r = dash.live2dImportZip(p); } catch (e) { r = ''; }
+  if (!r) { toast('解压失败：没找到 *.model3.json', true); return; }
+  pickModel(r);
+}
+
+document.getElementById('row-l2d-model').onclick = openModelSheet;
 
 document.getElementById('btn-carcmd-install').onclick = function () {
   if (!window.dash || !dash.installCarCmd) { toast('预览环境不支持', true); return; }

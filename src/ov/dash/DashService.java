@@ -728,6 +728,7 @@ public class DashService extends Service {
         cfg.gearD = fresh.gearD;
         cfg.tripMinDur = fresh.tripMinDur;
         cfg.tripMinOdo = fresh.tripMinOdo;
+        cfg.live2d = fresh.live2d;
         if (tripChanged) {
             startTripStore();
         }
@@ -903,6 +904,8 @@ public class DashService extends Service {
                 boolean desktop = isOnDesktop();
                 o.put("onDesktop", desktop);
                 o.put("boot", boot());
+                /* Live2D 模型 json 的绝对路径，空串 = 用内置 2D 宠物 */
+                o.put("l2d", cfg.live2d == null ? "" : cfg.live2d);
                 o.put("bootPerm", bootPerm);
                 o.put("bootA11y", bootA11y);
                 o.put("bootMedia", bootMedia);
@@ -1088,6 +1091,8 @@ public class DashService extends Service {
                ACT 未定义 → drawCard 抛异常 → rAF 循环直接死掉，
                画面冻结在最后一帧（1.6.9 升级后实测，卡片空白 + 进度条不动） */
             copyAsset("acts.js", new File(baseDir, "acts.js"));
+            /* pet.js 同理：宠物（含 Live2D）逻辑都在它里面，漏了它页面上没有宠物 */
+            copyAsset("pet.js", new File(baseDir, "pet.js"));
             copyAsset("keys.txt", new File(baseDir, "keys.txt"));
             writeStamp(stamp, cur);
             Log.e(TAG, "assets synced " + (old.isEmpty() ? "(new)" : old) + " -> " + cur);
@@ -1110,6 +1115,7 @@ public class DashService extends Service {
             copyAsset("ui-main.html", new File(dlDir, "ui-main.html"));
             copyAsset("ui-cluster.html", new File(dlDir, "ui-cluster.html"));
             copyAsset("acts.js", new File(dlDir, "acts.js"));
+            copyAsset("pet.js", new File(dlDir, "pet.js"));
         }
         /* 宠物模板：用户目录没有 pet.png 时才放一份，方便直接看到/替换。
            已有则不碰（用户自己的图不能被覆盖）。 */

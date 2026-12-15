@@ -1,9 +1,11 @@
 package ov.dash;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.util.Log;
 
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -11,6 +13,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * 自升级。
@@ -142,6 +149,187 @@ final class Updater {
                 }
             }
         }, "carcmd-install").start();
+    }
+
+    /* ---------------- Live2D 扩展 ---------------- */
+
+    /** Live2D 支持包的下载地址（3 个 js + 自带 mark 模型）。 */
+    static final String URL_LIVE2D = URL_BASE + "live2d.zip";
+    /** 扩展目录：运行时和模型都在这里，不随 APK 走。 */
+    static final String LIVE2D_DIR = "/sdcard/Download/ov.dash/live2d";
+    static final String LIVE2D_LIB = LIVE2D_DIR + "/lib";
+    static final String LIVE2D_MODEL = LIVE2D_DIR + "/model";
+    private static final String[] LIVE2D_JS = {
+            "live2dcubismcore.min.js", "pixi.min.js", "pixi-live2d-display.min.js"};
+
+    /** 运行时三个 js 是不是齐了。 */
+    static boolean live2dReady() {
+        for (String n : LIVE2D_JS) {
+            if (!new File(LIVE2D_LIB, n).isFile()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** live2d/model 下（含子目录）所有 *.model3.json 的绝对路径。 */
+    static String live2dModels() {
+        JSONArray a = new JSONArray();
+        collectModels(new File(LIVE2D_MODEL), a, 3);
+        return a.toString();
+    }
+
+    private static void collectModels(File dir, JSONArray a, int depth) {
+        File[] fs = dir.listFiles();
+        if (fs == null) {
+            return;
+        }
+        for (File f : fs) {
+            if (f.isDirectory()) {
+                if (depth > 0) {
+                    collectModels(f, a, depth - 1);
+                }
+            } else if (f.getName().endsWith(".model3.json")) {
+                a.put(f.getAbsolutePath());
+            }
+        }
+    }
+
+    /** 设置页用：{"ready":true/false}。 */
+    static String live2dStatus() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ready", live2dReady());
+        } catch (Throwable ignore) {
+            // ignore
+        }
+        return o.toString();
+    }
+
+    /** 下载并解压 Live2D 支持包（3 个 js + mark 模型）到 live2d/。 */
+    static void installLive2D(final Context ctx, final Cb cb) {
+        say(cb, "正在下载 Live2D 支持包…", false);
+        new Thread(new Runnable() {
+            public void run() {
+                if (!online(ctx)) {
+                    say(cb, "无网络连接", true);
+                    return;
+                }
+                File out = new File(ctx.getCacheDir(), "live2d.zip");
+                String err = download(URL_LIVE2D, out, cb, "下载 Live2D 支持包");
+                if (err != null) {
+                    say(cb, "下载失败：" + err, true);
+                    return;
+                }
+                try {
+                    int n = unzip(out, new File(LIVE2D_DIR));
+                    out.delete();
+                    /* 首次安装：config.live2d 空的话，自动启用包里那个模型 */
+                    autoEnableLive2D(ctx);
+                    say(cb, "Live2D 支持包已就绪（" + n + " 个文件）", false);
+                    /* 页面重载一次才会去加载运行时（之前失败过的话也只有这样才能重试） */
+                    ctx.sendBroadcast(new Intent(DashService.ACTION_RELOAD)
+                            .setPackage(ctx.getPackageName()));
+                } catch (Throwable t) {
+                    say(cb, "解压失败：" + t, true);
+                }
+            }
+        }, "live2d-install").start();
+    }
+
+    /** config.live2d 为空时，拿 model/ 下扫到的第一个模型自动启用。 */
+    static void autoEnableLive2D(Context ctx) {
+        try {
+            File cf = new File(Paths.root(ctx), "config.json");
+            Config c = Config.load(cf);
+            if (c.live2d != null && !c.live2d.isEmpty()) {
+                return;
+            }
+            JSONArray a = new JSONArray();
+            collectModels(new File(LIVE2D_MODEL), a, 3);
+            if (a.length() == 0) {
+                return;
+            }
+            c.live2d = a.optString(0);
+            c.save(cf);
+            ctx.sendBroadcast(new Intent(DashService.ACTION_CONFIG).setPackage(ctx.getPackageName()));
+        } catch (Throwable ignore) {
+            // ignore
+        }
+    }
+
+    /** 从 zip 导入模型：解到 model/<zip 名>/，返回里面的 model3.json 路径（失败返回空串）。 */
+    static String importModelZip(String zipPath) {
+        try {
+            File zip = new File(zipPath);
+            if (!zip.isFile()) {
+                return "";
+            }
+            String name = zip.getName();
+            if (name.toLowerCase().endsWith(".zip")) {
+                name = name.substring(0, name.length() - 4);
+            }
+            File dst = new File(LIVE2D_MODEL, name);
+            unzip(zip, dst);
+            JSONArray a = new JSONArray();
+            collectModels(dst, a, 3);
+            return a.length() > 0 ? a.optString(0) : "";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** /sdcard/Download 下的 zip（设置页「从 zip 导入」用）。 */
+    static String live2dZips() {
+        JSONArray a = new JSONArray();
+        File[] fs = new File("/sdcard/Download").listFiles();
+        if (fs != null) {
+            for (File f : fs) {
+                if (f.isFile() && f.getName().toLowerCase().endsWith(".zip")) {
+                    a.put(f.getAbsolutePath());
+                }
+            }
+        }
+        return a.toString();
+    }
+
+    /** 把 zip 解到 dst，返回文件数。只允许落在 dst 内（防 zip slip）。 */
+    static int unzip(File zip, File dst) throws Exception {
+        String root = dst.getCanonicalPath() + File.separator;
+        int n = 0;
+        ZipInputStream zi = new ZipInputStream(
+                new BufferedInputStream(new FileInputStream(zip)));
+        try {
+            ZipEntry e;
+            byte[] b = new byte[8192];
+            while ((e = zi.getNextEntry()) != null) {
+                File f = new File(dst, e.getName());
+                if (!f.getCanonicalPath().startsWith(root)) {
+                    continue;
+                }
+                if (e.isDirectory()) {
+                    f.mkdirs();
+                    continue;
+                }
+                File p = f.getParentFile();
+                if (p != null) {
+                    p.mkdirs();
+                }
+                FileOutputStream fo = new FileOutputStream(f);
+                try {
+                    int r;
+                    while ((r = zi.read(b)) > 0) {
+                        fo.write(b, 0, r);
+                    }
+                } finally {
+                    fo.close();
+                }
+                n++;
+            }
+        } finally {
+            zi.close();
+        }
+        return n;
     }
 
     /**

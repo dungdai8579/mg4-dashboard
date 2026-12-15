@@ -417,6 +417,56 @@ public class Main extends Activity {
             return ov.dash.HttpFeed.carcmdStatusJson(Main.this);
         }
 
+        /** 下载 Live2D 支持包（3 个 js + mark 模型）到 live2d/。 */
+        @JavascriptInterface
+        public void installLive2D() {
+            Updater.installLive2D(Main.this, new Updater.Cb() {
+                @Override
+                public void on(String text, boolean bad) {
+                    jsCall2("onLive2DInstall", text, bad);
+                }
+            });
+        }
+
+        /** Live2D 运行时状态（JSON：ready）。 */
+        @JavascriptInterface
+        public String live2dStatus() {
+            return Updater.live2dStatus();
+        }
+
+        /** live2d/model 下可选的模型 json（JSON 数组，绝对路径）。 */
+        @JavascriptInterface
+        public String live2dModels() {
+            return Updater.live2dModels();
+        }
+
+        /** /sdcard/Download 下的 zip（设置页「从 zip 导入」用）。 */
+        @JavascriptInterface
+        public String live2dZips() {
+            return Updater.live2dZips();
+        }
+
+        /** 从 zip 导入模型：解到 live2d/model/<zip 名>/，返回其中的 model3.json 路径。 */
+        @JavascriptInterface
+        public String live2dImportZip(String zipPath) {
+            return Updater.importModelZip(zipPath);
+        }
+
+        /** 设定/清除当前模型（空串=清除），写 config.json 后热更新。 */
+        @JavascriptInterface
+        public String live2dSet(String path) {
+            try {
+                File f = new File(Paths.root(Main.this), "config.json");
+                Config c = Config.load(f);
+                c.live2d = path == null ? "" : path;
+                c.save(f);
+                sendBroadcast(new Intent(DashService.ACTION_CONFIG).setPackage(getPackageName()));
+                return "";
+            } catch (Throwable t) {
+                return String.valueOf(t);
+            }
+        }
+
         /** 行程列表分页。 */
         @JavascriptInterface
         public String trips(int page, int size) {
