@@ -492,6 +492,7 @@ var QC_X = 25, QC_Y = 43.5, QC_H = 406;   /* QC_W 在布局常量里；底边对
 var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
 var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
+var wiperSwSts = 0;     /* WINDOW_FRONT_WIPER_SW_STS 雨刮开关位置：0=OFF/单次 1=INT 2=LO 3=HI */
 
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
@@ -657,9 +658,19 @@ requestAnimationFrame(loop);
 var skText = '';
 var skUntil = 0;
 var skDownAt = 0;
+var wiperKeyAt = 0;     /* 左★ 切雨刮档位的防连发 */
 window.onSteerKey = function (code, flag, down) {
   /* 507 = 左 ★，523 = 右 ★，其他键码直接显示数字 */
   var name = code === 507 ? '左★' : (code === 523 ? '右★' : ('键' + code));
+  /* 左★：雨刮在 INT（间歇）档时，按一次档位 +1（低→标准→高→极高→低） */
+  if (code === 507 && down && wiperSwSts === 1 && Date.now() - wiperKeyAt > 300) {
+    wiperKeyAt = Date.now();
+    var nextW = (Number(curWiper || 0) + 1) % 4;
+    curWiper = nextW;
+    ACT.fire('wiper', nextW);
+    if (typeof VOICE !== 'undefined') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][nextW]);
+    settle = 60;
+  }
   if (down) {
     skDownAt = Date.now();
     skText = name + ' 按下';
@@ -700,6 +711,7 @@ window.onData = function (d) {
   /* 快捷卡片的状态 */
   if (d.MASTER_LIGHT_MODE != null) curLight = d.MASTER_LIGHT_MODE;
   if (d.WINDOW_WIPER_SENSITIVITY != null) curWiper = d.WINDOW_WIPER_SENSITIVITY;
+  if (d.WINDOW_FRONT_WIPER_SW_STS != null) wiperSwSts = Number(d.WINDOW_FRONT_WIPER_SW_STS);
   if (d.DOOR_LOCK_CLOSE_WINDOW_STATUS != null) {
     swLockWin = Number(d.DOOR_LOCK_CLOSE_WINDOW_STATUS) === 1;
   }
