@@ -137,7 +137,7 @@ def trip_curve(t):
     return 0.0, 0.0
 
 
-def mock(slot, tick, speed=None, soc=None, desktop=True, aec=None):
+def mock(slot, tick, speed=None, soc=None, desktop=True, aec=None, steer=None):
     """造一份和车机同形状的数据：key 就是 keys.txt 里的原始 key。
 
     speed / soc / aec 传了就固定用，不传就走自动波动。
@@ -169,8 +169,9 @@ def mock(slot, tick, speed=None, soc=None, desktop=True, aec=None):
     d["DOOR_OPEN_COND"] = 0
     d["DOOR_LOCK_STATUS"] = 1
 
-    # 方向盘转角：慢慢左右摆动，方便看副屏胎压块里那个刻度条
-    d["PILOT_STEERING_ANGLE"] = round(math.sin(sim_t / 16.0) * 500, 1)
+    # 方向盘转角：默认慢慢左右摆动（看副屏胎压块那个刻度条）；传了 steer 就用手动值
+    d["PILOT_STEERING_ANGLE"] = (float(steer) if steer is not None
+                                 else round(math.sin(sim_t / 16.0) * 500, 1))
 
     # 电压随负载轻微浮动；电流默认来自行程曲线
     volt = round(398 + math.sin(sim_t / 40) * 3, 1)
@@ -537,6 +538,7 @@ CONTAINER = """<!DOCTYPE html>
   <label class="ctl">快进<input type="range" id="fwd" min="1" max="20" step="1" value="1"><b id="fwdv">1&times;</b></label>
   <label class="ctl">电量<input type="range" id="soc" min="0" max="100" step="1" value="78"><b id="socv">78</b></label>
   <label class="ctl">电耗<input type="range" id="aec" min="0" max="40" step="1" value="15"><b id="aecv2">15</b></label>
+  <label class="ctl">方向盘<input type="range" id="steer" min="-540" max="540" step="10" value="0"><b id="steerv">0</b></label>
   <span id="st">热重载中…</span>
   <a href="/">← 换页面</a>
 </div>
@@ -564,17 +566,19 @@ CONTAINER = """<!DOCTYPE html>
     var spd = document.getElementById('spd').value;
     var soc = document.getElementById('soc').value;
     var aec = document.getElementById('aec').value;
+    var steer = document.getElementById('steer').value;
     var auto = document.getElementById('autospd').checked;
     var mul = +document.getElementById('fwd').value;
     document.getElementById('spdv').textContent = spd;
     document.getElementById('socv').textContent = soc;
     document.getElementById('aecv2').textContent = aec;
+    document.getElementById('steerv').textContent = steer;
     document.getElementById('fwdv').innerHTML = mul + '&times;';
     if (!f.contentWindow) return;
     f.contentWindow.postMessage({
       __ovdash: {
         speed: auto ? null : spd,   /* 勾了自动就不传，让服务端走行程曲线 */
-        soc: soc, aec: aec,
+        soc: soc, aec: aec, steer: steer,
         desk: SCENE === 'desk' ? 1 : 0
       },
       interval: Math.round(1000 / mul)
@@ -603,7 +607,7 @@ CONTAINER = """<!DOCTYPE html>
   });
 
   f.onload = function () { render(); };
-  ['spd', 'soc', 'aec', 'fwd', 'autospd'].forEach(function (id) {
+  ['spd', 'soc', 'aec', 'fwd', 'autospd', 'steer'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', push);
   });
   render();
@@ -928,14 +932,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             spd = q.get("speed")
             soc = q.get("soc")
             aec = q.get("aec")
+            st = q.get("steer")
             desk = (q.get("desk") or ["1"])[0] != "0"
             try:
                 spd_v = float(spd[0]) if spd else None
                 soc_v = float(soc[0]) if soc else None
                 aec_v = float(aec[0]) if aec else None
+                st_v = float(st[0]) if st else None
             except ValueError:
-                spd_v = soc_v = aec_v = None
-            obj = mock(slot, int(time.time()), spd_v, soc_v, desk, aec_v)
+                spd_v = soc_v = aec_v = st_v = None
+            obj = mock(slot, int(time.time()), spd_v, soc_v, desk, aec_v, st_v)
             # 预览里 Live2D 模型走本地 http（车机上是 /sdcard 下的绝对路径）
             obj["l2d"] = ("http://" + self.headers.get("Host", "127.0.0.1:8765")
                           + "/live2d/model/mark/runtime/mark_free_t04.model3.json")

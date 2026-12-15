@@ -74,6 +74,22 @@
   }
   loadPetPos();
 
+  /* 状态 → 语义：2D 和 Live2D 共用一份，以后加行为只改这里
+     look: 方向盘归一化（打满 ±540°）
+     ex:   速度 0~1（130km/h 封顶）
+     lid:  眼皮（电量低 → 半闭）
+     asleep: P 档，或 D 档自动驻车 */
+  function mood() {
+    return {
+      asleep: gear === 2 || (gear === 5 && autoHold),
+      rev: gear === 3,
+      neutral: gear === 4,
+      lid: soc < 20 ? 0.34 : soc < 40 ? 0.66 : soc < 60 ? 0.86 : 1,
+      ex: Math.min(1, Math.max(0, speed) / 130),
+      look: Math.max(-1, Math.min(1, steer / 540))
+    };
+  }
+
   function petRGB(pct) {
     if (pct >= 80) return '0,229,180';
     if (pct >= 60) return '0,229,255';
@@ -83,13 +99,13 @@
   }
 
   function drawPet(ctx, x, y, R) {
+    var md = mood();
     /* P 档、或 D 档自动驻车激活时闭眼 */
-    var asleep = gear === 2 || (gear === 5 && autoHold), rev = gear === 3, neutral = gear === 4;
-    var spd = Math.max(0, speed);
+    var asleep = md.asleep, rev = md.rev, neutral = md.neutral;
     var col = 'rgba(' + petRGB(soc) + ',';
     var tired = soc < 20, low = soc < 40, half = soc < 60;
 
-    var tilt = steer / 510 * 0.66;
+    var tilt = md.look * 0.66;
     if (rev) tilt = -0.34;
 
     var dy = 0;
@@ -139,11 +155,11 @@
     ctx.scale(br, br);
 
     /* 眼睛 */
-    var look = rev ? -hr * 0.34 : steer / 510 * hr * 0.30;
-    var ex = Math.min(1, spd / 130);
+    var look = rev ? -hr * 0.34 : md.look * hr * 0.30;
+    var ex = md.ex;
     var er = hr * (0.112 + ex * 0.098);
     var ey = -hr * 0.10, gap = hr * 0.42;
-    var lid = tired ? 0.34 : low ? 0.66 : half ? 0.86 : 1;
+    var lid = md.lid;
 
     [-1, 1].forEach(function (d) {
       var px = d * gap + look;
@@ -292,11 +308,10 @@
     PIXI.live2d.Live2DModel.registerTicker(PIXI.Ticker);   /* 不注册就不眨眼不动 */
     l2dApp = new PIXI.Application({
       view: l2dCv, backgroundAlpha: 0, antialias: true,
-      autoDensity: true, resolution: window.devicePixelRatio || 1
+      autoDensity: true, resolution: window.devicePixelRatio || 1,
+      sharedTicker: true             /* 跟 Live2DModel 共用 Ticker.shared，少一个 rAF */
     });
-    l2dApp.ticker.add(function () {       /* 位置每帧跟 petPX/petPY */
-      if (l2dModel && petPX !== null) { l2dModel.x = petPX; l2dModel.y = petPY; }
-    });
+    l2dApp.ticker.maxFPS = 30;       /* 跟主 canvas 的 30fps 对齐 */
     Pet.fit(window.innerWidth / W);
   }
 
@@ -309,8 +324,92 @@
       m.scale.set(L2D_H / m.height);
       l2dApp.stage.addChild(m);
       m.motion('Idle').catch(function () {});
+      l2dBind(m);
+      m.x = l2dBox.w / 2;            /* 模型固定画在局部 canvas 中心，canvas 自己跟着宠物走 */
+      m.y = l2dBox.h / 2;
+      Pet.fit(l2dView.s);
       Pet.on = true;
     }).catch(function (e) { console.error('live2d load fail: ' + e); Pet.on = false; l2dFailed = path; });
+  }
+
+  /* ---- Live2D 行为：mood() → Cubism 参数 ----
+     别人的模型可能缺参数：全部先查 index，-1 就跳过，不报错。
+     用 add 不用 set：Idle 动作本身在写这些参数（AngleX/Y/Z、MouthOpenY…），
+     直接覆盖模型就不动了；眼睛用乘法：自动眨眼在 beforeModelUpdate 之前算完，
+     乘一下既保留眨眼又按电量打折。 */
+  var L2D_IDS = {
+    angleX: 'ParamAngleX', angleY: 'ParamAngleY', angleZ: 'ParamAngleZ',
+    bodyX: 'ParamBodyAngleX', mouth: 'ParamMouthOpenY',
+    eyeL: 'ParamEyeLOpen', eyeR: 'ParamEyeROpen', eyeBallX: 'ParamEyeBallX'
+  };
+  var l2dIdx = null;                     /* key → 参数 index，加载模型时查一次 */
+  var l2dS = { look: 0, ex: 0, lid: 1 }; /* 平滑后的值 */
+  /* canvas 只覆盖模型那一块（不是全屏）：每帧 clear 的面积少一个数量级。
+     l2dBox 是设计坐标下的尺寸，加载模型后按模型大小算；l2dView 是 fit 记下的缩放/偏移。 */
+  var l2dBox = { w: 0, h: 0 };
+  var l2dView = { s: 1, top: 0 };
+
+  function l2dBind(m) {
+    var core = m.internalModel.coreModel;
+    l2dIdx = {};
+    for (var k in L2D_IDS) {
+      var i = -1;
+      try { i = core.getParameterIndex(L2D_IDS[k]); } catch (e) { i = -1; }
+      l2dIdx[k] = i;
+    }
+    l2dS = { look: 0, ex: 0, lid: 1 };
+    /* 局部 canvas：模型宽高各留 1.3 倍边（动作会挥出去）；m.width/height 已经是缩放后的 */
+    l2dBox.w = Math.ceil(m.width * 1.3);
+    l2dBox.h = Math.ceil(m.height * 1.3);
+    /* 参数写入点：motion / 眨眼 / 物理都算完了，coreModel.update() 之前 */
+    m.internalModel.on('beforeModelUpdate', function () { l2dMood(core); });
+  }
+
+  /* canvas 跟着宠物走：只有模型那么大，拖动时改 left/top 就行 */
+  function l2dPos() {
+    if (!l2dCv || !l2dBox.w) return;
+    var s = l2dView.s;
+    l2dCv.style.left = Math.round((petPX - l2dBox.w / 2) * s) + 'px';
+    l2dCv.style.top = Math.round(l2dView.top + (petPY - l2dBox.h / 2) * s) + 'px';
+  }
+
+  function l2dMood(core) {
+    if (!l2dIdx) return;
+    var md = mood();
+    /* 平滑：方向盘/速度直接跳会抖 */
+    l2dS.look += (md.look - l2dS.look) * 0.18;
+    l2dS.ex += (md.ex - l2dS.ex) * 0.12;
+    l2dS.lid += (md.lid - l2dS.lid) * 0.10;
+
+    var look = l2dS.look, ex = l2dS.ex, lid = l2dS.lid;
+    /* 开方：实际开车方向盘大多 ±90° 以内，线性映射只有 5，被 Idle 的摇摄淹没 */
+    var la = (look < 0 ? -1 : 1) * Math.pow(Math.abs(look), 0.55);
+    var yAdd = -6 + ex * 12;             /* 低速低头（专注）→ 高速抬头（从容） */
+    if (md.asleep) { lid = 0; yAdd -= 8; }   /* P 档 / D 档驻车：闭眼 + 低头 */
+    else if (md.neutral) { lid = 0; }        /* N 档：眼睛一条线（跟 2D 一样） */
+
+    /* mark 的 Idle 自己就把 AngleX 甩到 ±19（每 0.63s 换向），add 会被 clamp、
+       留 30% 也盖过转向 → 压到 10% 再叠转向 */
+    l2dBlend(core, 'angleX', la * 30, 0.1);
+    l2dBlend(core, 'angleZ', la * 25, 0.1);          /* 歪头：10 太小，mark 的 AngleZ 也到 ±30 */
+    l2dBlend(core, 'angleY', yAdd, 0.1);
+    l2dBlend(core, 'bodyX', la * 10, 0.1);
+    l2dBlend(core, 'mouth', ex * 0.6, 0.1);
+    /* 眼球跟着方向盘转（倒档时固定往左） */
+    l2dBlend(core, 'eyeBallX', md.rev ? -0.4 : la * 0.8, 0.1);
+    l2dMul(core, 'eyeL', lid);
+    l2dMul(core, 'eyeR', lid);
+  }
+
+  /* 先把 Idle 的值压到 k，再叠上 v（add 会被 Idle 的满幅值 clamp 掉） */
+  function l2dBlend(core, key, v, k) {
+    var i = l2dIdx[key];
+    if (i >= 0) core.setParameterValueByIndex(i, core.getParameterValueByIndex(i) * k + v);
+  }
+
+  function l2dMul(core, key, f) {
+    var i = l2dIdx[key];
+    if (i >= 0) core.setParameterValueByIndex(i, core.getParameterValueByIndex(i) * f);
   }
 
   /* ---- 对外接口 ---- */
@@ -354,20 +453,20 @@
     }
     speed += (targetSpeed - speed) * Math.min(1, dt * 2.6);
     petBreath = (petBreath + dt * 0.45) % 2;
-    if (Pet.on) return;                 /* Live2D 接管，2D 不画 */
+    if (Pet.on) { l2dPos(); return; }    /* Live2D 接管，2D 不画 */
     drawPet(ctx, petPX, petPY, PET_R);
   };
 
   Pet.fit = function (s) {
-    if (!l2dCv) return;
+    l2dView.s = s;
     var c = document.getElementById('c');
-    l2dCv.style.width = Math.round(W * s) + 'px';
-    l2dCv.style.height = Math.round(H * s) + 'px';
-    if (c) l2dCv.style.top = c.style.top;
-    if (l2dApp) {
-      l2dApp.renderer.resize(W * s, H * s);
-      l2dApp.stage.scale.set(s);
-    }
+    if (c) l2dView.top = parseFloat(c.style.top) || 0;
+    if (!l2dApp || !l2dBox.w) return;
+    l2dApp.renderer.resize(l2dBox.w * s, l2dBox.h * s);
+    l2dApp.stage.scale.set(s);
+    l2dCv.style.width = Math.round(l2dBox.w * s) + 'px';
+    l2dCv.style.height = Math.round(l2dBox.h * s) + 'px';
+    l2dPos();
   };
 
   /* ---- 触摸：拖动 + 点击切换专注模式 ----
@@ -406,6 +505,7 @@
     petPY = p.y + offY;
     petUserMoved = true;
     clampPet();                         /* 不让拖进不可见区 */
+    l2dPos();                           /* 局部 canvas 跟着走 */
     return true;
   };
 

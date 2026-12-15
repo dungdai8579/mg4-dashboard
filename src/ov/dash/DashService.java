@@ -33,7 +33,9 @@ import java.io.BufferedReader;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
 import android.webkit.WebSettings;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -596,6 +598,14 @@ public class DashService extends Service {
         });
         c.web.setVerticalScrollBarEnabled(false);
         c.web.setHorizontalScrollBarEnabled(false);
+        /* JS 的 console 打到 logcat（WebView 默认丢弃），排查页面问题时看这个 */
+        c.web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage cm) {
+                Log.e(TAG, "js " + cm.message() + " @" + cm.lineNumber());
+                return true;
+            }
+        });
         loadScreen(c);
     }
 
