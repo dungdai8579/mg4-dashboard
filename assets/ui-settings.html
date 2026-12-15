@@ -21,7 +21,10 @@
     color:#5f7b8c;letter-spacing:0;margin-top:4px}
   .tabs{-webkit-flex:1 1 auto;flex:1 1 auto;padding-top:6px}
   .tab{padding:16px 26px;font-size:21px;color:#7f9aab;cursor:pointer;
-    border-left:3px solid transparent}
+    border-left:3px solid transparent;
+    display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+  .tab svg{width:22px;height:22px;margin-right:12px;-webkit-flex:0 0 auto;flex:0 0 auto;
+    fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .tab:active{background:#131c24}
   .tab.on{color:#9fd8f0;background:#131c24;border-left-color:#00b8d4;font-weight:600}
   .rail-b{padding:18px 24px 22px;border-top:1px solid #1c2833}
@@ -277,11 +280,22 @@
   <div class="rail">
     <div class="rail-h">悬浮仪表盘<i id="ver">—</i></div>
     <div class="tabs">
-      <div class="tab on" data-pane="trips">行程</div>
-      <div class="tab" data-pane="config">配置</div>
-      <div class="tab" data-pane="http">接口</div>
-      <div class="tab" data-pane="ext">扩展</div>
-      <div class="tab" data-pane="about">关于</div>
+      <div class="tab on" data-pane="trips">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/>
+          <path d="M8 19h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h4"/></svg>行程</div>
+      <div class="tab" data-pane="config">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/>
+          <circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg>配置</div>
+      <div class="tab" data-pane="http">
+        <svg viewBox="0 0 24 24"><path d="M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0V9z"/>
+          <path d="M12 18v3"/></svg>接口</div>
+      <div class="tab" data-pane="ext">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/>
+          <rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/>
+          <path d="M17 13v8M13 17h8"/></svg>扩展</div>
+      <div class="tab" data-pane="about">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/>
+          <path d="M12 7.5v.01"/></svg>关于</div>
     </div>
     <div class="rail-b">
       <button class="btn save" id="save" style="display:none">保存并应用</button>
@@ -306,8 +320,8 @@
           <div class="box-h">
             <div class="box-t">记录<span class="tag" id="trip-total">—</span></div>
             <div class="seg" id="trip-mode">
-              <button data-mode="seg" class="on">分段</button>
-              <button data-mode="day">日期</button>
+              <button data-mode="seg">分段</button>
+              <button data-mode="day" class="on">日期</button>
             </div>
           </div>
           <table class="tbl" id="trip-tbl"></table>
@@ -571,7 +585,7 @@
 <script>
 var info = null, cfg = null, pages = [];
 var dirty = false;
-var tripMode = 'seg', tripPage = 1, tripSize = 12, tripTotal = 0;
+var tripMode = 'day', tripPage = 1, tripSize = 12, tripTotal = 0;
 /* 屏幕配置的快照：保存时比一下，没改屏幕就走轻量重载，别把曲线清掉 */
 var screensSnap = '';
 /* 触摸开关改了要重建浮层（改 FLAG_NOT_TOUCHABLE），走 full 重载 */
