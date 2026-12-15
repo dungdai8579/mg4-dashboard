@@ -261,7 +261,8 @@
      模型画在独立的 WebGL canvas #l2d 上，位置每帧跟 petPX/petPY，拖动/点击交互不变。 */
   var L2D_H = 260;                     /* 模型显示高度（设计坐标），调大小改这里 */
   var l2dPath = '', l2dLoading = false, l2dApp = null, l2dModel = null;
-  var l2dFailed = '';                   /* 加载失败过的路径，不每秒重试（换路径/清空才会重来） */
+  var l2dFailed = null;                 /* 加载失败过的路径，不每秒重试（换路径/清空才会重来）；
+                                           必须 null —— '' 是合法的“清空”值，不能当没失败过 */
 
   function l2dUrl(p) {
     return /^(https?:|file:)/.test(p) ? p : 'file://' + p;
@@ -438,7 +439,7 @@
        加载失败过的路径记在 l2dFailed 里，不会每秒重试；换路径或清空才会重来。 */
     if (d.l2d !== undefined && d.l2d !== l2dPath && d.l2d !== l2dFailed) {
       l2dPath = d.l2d || '';
-      l2dFailed = '';
+      l2dFailed = null;
       applyLive2D();
     }
   };
