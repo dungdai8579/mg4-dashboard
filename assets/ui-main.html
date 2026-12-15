@@ -782,6 +782,12 @@ window.onData = function (d) {
       else if (hit.key === 'winlock') val = !swLockWin;
       optimistic(hit);
       ACT.fire(hit.key, hit.idx, val);
+      /* 手动点卡片也给语音反馈（无线充电 / 雨刮档位） */
+      if (typeof VOICE !== 'undefined') {
+        if (hit.key === 'wirelesscharging') VOICE.say('无线充电' + (val ? '已打开' : '已关闭'));
+        else if (hit.key === 'wiper') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][hit.idx]);
+        else if (hit.key === 'winlock') VOICE.say('锁车自动关窗' + (val ? '已打开' : '已关闭'));
+      }
       e.preventDefault();
       return;
     }
