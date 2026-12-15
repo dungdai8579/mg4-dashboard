@@ -538,7 +538,8 @@ final class HttpFeed {
             return;
         }
         File dir = new File(dirPath);
-        if (!dir.isDirectory()) {
+        /* 目录不存在就建出来，省得调用方先 mkdir 一次 */
+        if (!dir.isDirectory() && !dir.mkdirs()) {
             sendJson(s, "{\"ok\":false,\"error\":\"目标不是目录\"}");
             return;
         }

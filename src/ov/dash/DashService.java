@@ -314,6 +314,9 @@ public class DashService extends Service {
                         bootA11y = "a11y";
                         Perms.fixA11y(DashService.this);
                         bootA11y = TopWatcher.connected ? "done" : "fail:a11y";
+                        /* 重绑成功后刷一次状态：checkAndFix 那会儿无障碍还没绑上，
+                           state 会停在「仍缺：无障碍」，/health 的 perm 就一直是 false */
+                        Perms.readOnly(DashService.this);
                         Log.e(TAG, "boot: perm=" + bootPerm + " a11y=" + bootA11y
                                 + " media=" + bootMedia);
                     }

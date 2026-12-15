@@ -15,7 +15,7 @@
   .wrap{max-width:560px;margin:0 auto}
   .head{padding:2px 4px 14px}
   .head h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.3px}
-  .head p{margin:3px 0 0;font-size:13px;color:#8e8e93}
+  .head h1 span{font-size:13px;font-weight:400;color:#8e8e93;margin-left:10px}
 
   .tabs{display:flex;gap:3px;background:#e6e6eb;border-radius:10px;padding:3px;margin-bottom:14px}
   .tab{flex:1;min-height:38px;border:0;border-radius:8px;background:transparent;color:#1c1c1e;
@@ -27,10 +27,10 @@
   html[data-tab="install"] #p-install,
   html[data-tab="files"] #p-files,
   html[data-tab="data"] #p-data,
-  html[data-tab="api"] #p-api{display:block}
+  html[data-tab="pet"] #p-pet{display:block}
   html[data-tab="files"] #p-install,
   html[data-tab="data"] #p-install,
-  html[data-tab="api"] #p-install{display:none}
+  html[data-tab="pet"] #p-install{display:none}
 
   .card{background:#fff;border-radius:14px;padding:16px;margin-bottom:12px;
     box-shadow:0 1px 2px rgba(0,0,0,.05)}
@@ -59,15 +59,9 @@
   .status{margin-top:12px;font-size:13px;line-height:1.55;min-height:1em;color:#8e8e93}
   .status.ok{color:#34c759}
   .status.bad{color:#ff3b30}
+  .status.bad{color:#ff3b30}
   .status.wait{color:#ff9500}
 
-  .links{list-style:none;margin:0;padding:0}
-  .links li{display:flex;align-items:baseline;gap:10px;padding:9px 0;
-    border-bottom:1px solid #f0f0f3;font-size:13px}
-  .links li:last-child{border-bottom:0}
-  .links a{flex:0 0 auto;color:#007aff;text-decoration:none;
-    font-family:ui-monospace,Menlo,monospace}
-  .links span{color:#8e8e93}
 
   /* ---- 文件浏览 ---- */
   #p-files{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
@@ -176,15 +170,14 @@
 <div class="wrap">
 
   <header class="head">
-    <h1>悬浮仪表盘</h1>
-    <p>车机控制台</p>
+    <h1>悬浮仪表盘<span>车机控制台</span></h1>
   </header>
 
   <nav class="tabs" id="tabs">
     <button class="tab" data-p="install">安装应用</button>
+    <button class="tab" data-p="pet">桌面宠物</button>
     <button class="tab" data-p="files">文件浏览</button>
     <button class="tab" data-p="data">实时数据</button>
-    <button class="tab" data-p="api">API接口</button>
   </nav>
 
   <!-- ================= 安装应用 ================= -->
@@ -247,21 +240,38 @@
     <div class="foot" id="foot"></div>
   </section>
 
-  <!-- ================= 接口 ================= -->
-  <section class="pane" id="p-api">
+  <!-- ================= 桌面宠物 ================= -->
+  <section class="pane" id="p-pet">
     <div class="card">
-      <h2>数据接口</h2>
-      <p class="desc">只读接口，响应带 CORS 头，脚本与第三方页面可直接取用。</p>
-      <ul class="links">
-        <li><a href="/json">/json</a><span>全部字段的当前快照</span></li>
-        <li><a href="/json?keys=SPEED,BMS_SOC_PERCENT">/json?keys=</a><span>仅返回指定字段</span></li>
-        <li><a href="/health">/health</a><span>运行状态</span></li>
-        <li><a href="/trips">/trips</a><span>行程记录，支持分页</span></li>
-        <li><a href="/stats">/stats</a><span>按日聚合统计</span></li>
-        <li><a href="/config">/config</a><span>运行配置</span></li>
-        <li><a href="/db">/db</a><span>下载行程数据库快照</span></li>
-        <li><a href="/keys.txt">/keys.txt</a><span>字段分类表（key|服务名）</span></li>
-      </ul>
+      <h2>Live2D 模型</h2>
+      <p class="desc">
+        上传模型 <b>zip</b> 到 <b>/sdcard/Download/</b><br>
+        需在<b>车机 APP 端 → 扩展 → 桌面宠物 → 模型</b>里选择后导入。
+      </p>
+      <label class="picker" for="petzip">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
+        <span id="petzippick">选择模型 zip</span>
+      </label>
+      <input type="file" id="petzip" accept=".zip,application/zip" hidden>
+      <div class="fileinfo" id="petzipinfo"></div>
+      <button class="btn" id="petzipgo" disabled>上传到车机</button>
+      <div class="status" id="petzipst"></div>
+    </div>
+
+    <div class="card">
+      <h2>简单宠物图</h2>
+      <p class="desc">
+        上传到 <b>/sdcard/Download/ov.dash/pet.png</b><br>
+        按短边见方自动缩放，建议使用 PNG 透明底色图片。
+      </p>
+      <label class="picker" for="petpng">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
+        <span id="petpngpick">选择 pet.png</span>
+      </label>
+      <input type="file" id="petpng" accept="image/png" hidden>
+      <div class="fileinfo" id="petpnginfo"></div>
+      <button class="btn" id="petpnggo" disabled>上传到车机</button>
+      <div class="status" id="petpngst"></div>
     </div>
   </section>
 
@@ -746,6 +756,81 @@ document.getElementById('finput').addEventListener('change', function () {
   next();
 });
 
+
+/* ---------------- 桌面宠物：只负责把文件传到车机，启用还得在车机上点 ---------------- */
+(function () {
+  function wire(inputId, pickId, infoId, btnId, stId, dir, fixedName, re, tip) {
+    var inp = document.getElementById(inputId);
+    var pick = document.getElementById(pickId);
+    var info = document.getElementById(infoId);
+    var btn = document.getElementById(btnId);
+    var st = document.getElementById(stId);
+    var file = null;
+
+    inp.addEventListener('change', function () {
+      var f = this.files && this.files[0] ? this.files[0] : null;
+      this.value = '';
+      if (!f) return;
+      if (re && !re.test(f.name)) {          /* 按后缀做个基本检查 */
+        file = null;
+        btn.disabled = true;
+        st.className = 'status bad';
+        st.textContent = '只支持 ' + tip + ' 文件：' + f.name;
+        return;
+      }
+      file = f;
+      pick.textContent = f.name;
+      info.style.display = 'block';
+      info.textContent = fsize(file.size);
+      btn.disabled = false;
+      st.className = 'status';
+      st.textContent = '';
+    });
+
+    btn.addEventListener('click', function () {
+      if (!file) return;
+      var name = fixedName || file.name;
+      btn.disabled = true;
+      st.className = 'status';
+      st.textContent = '上传中…';
+      var fd = new FormData();
+      fd.append('file', file, name);
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/files/put?path=' + encodeURIComponent(dir) +
+               '&name=' + encodeURIComponent(name));
+      xhr.upload.onprogress = function (e) {
+        if (e.lengthComputable) {
+          st.textContent = '上传中 ' + Math.round(e.loaded / e.total * 100) + '%';
+        }
+      };
+      xhr.onload = function () {
+        var d = {};
+        try { d = JSON.parse(xhr.responseText); } catch (e) { }
+        if (!d.ok) {
+          st.className = 'status bad';
+          st.textContent = '上传失败：' + (d.error || '');
+          btn.disabled = false;
+          return;
+        }
+        st.className = 'status ok';
+        st.textContent = '已上传到 ' + dir + '/' + name + '，去车机上点一下就能用';
+        btn.disabled = false;
+      };
+      xhr.onerror = function () {
+        st.className = 'status bad';
+        st.textContent = '上传失败';
+        btn.disabled = false;
+      };
+      xhr.send(fd);
+    });
+  }
+
+  wire('petzip', 'petzippick', 'petzipinfo', 'petzipgo', 'petzipst', '/sdcard/Download', null,
+       /\.zip$/i, '.zip');
+  wire('petpng', 'petpngpick', 'petpnginfo', 'petpnggo', 'petpngst', '/sdcard/Download/ov.dash', 'pet.png',
+       /\.png$/i, '.png');
+})();
+
 if (MOCK) {
   document.querySelector('.tab[data-p="data"]').click();
   document.getElementById('foot').textContent = '预览模式：数据来自 mock.json';
@@ -753,7 +838,7 @@ if (MOCK) {
   /* hash 里有文件路径说明上回在文件页，刷新后回到那里而不是安装页 */
   document.querySelector('.tab[data-p="files"]').click();
 } else {
-  /* 其他 tab 也一样：hash 里记着 #p=install|data|api 就回到那一页，没记就默认安装页 */
+  /* 其他 tab 也一样：hash 里记着 #p=install|data|pet 就回到那一页，没记就默认安装页 */
   var pm = /[#&]p=([a-z]+)/.exec(location.hash || '');
   var pb = pm ? document.querySelector('.tab[data-p="' + pm[1] + '"]') : null;
   (pb || document.querySelector('.tab[data-p="install"]')).click();
