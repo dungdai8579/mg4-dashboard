@@ -23,6 +23,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
@@ -551,10 +552,20 @@ public class DashService extends Service {
         int y = 0;
         /* 触摸支持开启时，主屏浮层裁到「状态栏下沿 ~ 信息窗底」这一段：
          * 上下都让给系统（状态栏 / 桌面卡片），只有内容带吃触摸，其余穿透。
-         * canvas 内 1 单位 = 1.5 物理 px（660 -> 880 CSS -> 990 物理）。 */
+         * 74 / 700 是按 1920 宽屏标定的物理 px（1 设计单位=1.5 物理）；
+         * 2560 屏上同样 700 物理只覆盖 350 设计单位，会把信息栏裁掉，所以按屏宽等比缩放。 */
         if (cfg.overlayClickable && s.display == 0) {
-            y = 74;      /* 69 + 5：整体再下移 5 物理，离状态栏远一点 */
-            height = 700;/* 700 物理 = 622.22 CSS，内容底边 BOT_Y=509.5 正好不裁 */
+            float k = 1f;
+            try {
+                Display dd = ((DisplayManager) getSystemService(DISPLAY_SERVICE)).getDisplay(s.display);
+                DisplayMetrics dm = new DisplayMetrics();
+                dd.getRealMetrics(dm);
+                k = dm.widthPixels / 1920f;
+            } catch (Throwable t) {
+                Log.e(TAG, "makeLp width probe fail: " + t);
+            }
+            y = Math.round(74 * k);        /* 1920 → 74；2560 → 99 */
+            height = Math.round(700 * k);  /* 1920 → 700 = 622 CSS；2560 → 933，可见设计高都是 509.5 */
         }
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
