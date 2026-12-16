@@ -188,6 +188,10 @@
         上传后由车机以<b>应用商店模式</b>安装，保留桌面图标与既有权限。
       </p>
 
+      <p class="desc" id="ioshint" hidden>
+        iPhone：请先把 .apk 存进「文件」App 再选，iOS 已关闭文件类型过滤。
+      </p>
+
       <label class="picker" for="file">
         <svg viewBox="0 0 24 24">
           <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>
@@ -854,6 +858,14 @@ document.documentElement.removeAttribute('data-tab');
    ============================================================ */
 (function () {
   var fileInput = document.getElementById('file');
+  /* iOS 的文件选择器按 UTI 过滤，.apk / Android MIME 在 iOS 都没注册 → 文件置灰选不中。
+     去掉 accept 即可，后缀由下面的 change 校验和后端 /install 兜底 */
+  var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+           || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) {
+    fileInput.removeAttribute('accept');
+    document.getElementById('ioshint').hidden = false;
+  }
   var pickText  = document.getElementById('pick');
   var fileInfo  = document.getElementById('fileinfo');
   var btn       = document.getElementById('upload');
