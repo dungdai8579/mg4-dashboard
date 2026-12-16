@@ -5,7 +5,11 @@
    所以内容全部压在 y:70~615、x:60~900 这块安全区里 */
 :root{--g:#22d3ee;--g2:#34d399;--dim:rgba(34,211,238,.42)}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;
+html{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
+/* body 固定设计尺寸 1139×684（CSS），由 fitCluster() 按实际视口等比 scale：
+   本机 dpr=1.125 → 视口就是 1139×684（k=1 原样）；全局 density=1.5 的车
+   （2560 屏、dpi 240）副屏视口只有 853×512，不缩放会被裁掉右/下 25% */
+body{margin:0;width:1139px;height:684px;transform-origin:0 0;background:transparent;overflow:hidden;
   font-family:'Helvetica Neue',Arial,'Noto Sans CJK SC',sans-serif;
   -webkit-user-select:none;color:#e6fbff}
 #fx{position:absolute;left:0;top:0;width:100%;height:100%}
@@ -186,6 +190,14 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
   /* 位图按物理像素来：设计 1139×684 对应物理 1281×770（dpr 1.125）。
      原来位图只有 W*S=569×342，被放大 2.25 倍显示，文字和圆环边缘全是插值灰边。 */
   var DPR = window.devicePixelRatio || 1;
+  /* 视口等比缩放：WebView dpr 跟全局 density 走（不是本屏 dpi），
+     同一份副屏页面在不同车上 CSS 视口不一样，固定 px 版式会超出屏幕 */
+  function fitCluster() {
+    var k = Math.min(window.innerWidth / W, window.innerHeight / H);
+    document.body.style.transform = 'scale(' + k + ')';
+  }
+  window.addEventListener('resize', fitCluster);
+  fitCluster();
   var CX = 300, CY = 330, R = 196;
   var A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5;
   var TICKS = 60;
