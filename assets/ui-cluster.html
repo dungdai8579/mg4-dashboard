@@ -191,12 +191,19 @@ body{margin:0;width:1139px;height:684px;transform-origin:0 0;background:transpar
      原来位图只有 W*S=569×342，被放大 2.25 倍显示，文字和圆环边缘全是插值灰边。 */
   var DPR = window.devicePixelRatio || 1;
   /* 视口等比缩放：WebView dpr 跟全局 density 走（不是本屏 dpi），
-     同一份副屏页面在不同车上 CSS 视口不一样，固定 px 版式会超出屏幕 */
+     同一份副屏页面在不同车上 CSS 视口不一样，固定 px 版式会超出屏幕。
+     坑：body 定了 width:1139px 且页面无 viewport meta 时，Chrome 会把 layout viewport
+     撑到内容宽（1139×684），innerWidth 返回的就是它 → k 永远是 1（2.0.10 就这么挂的）。
+     真实可见区域要用 visualViewport。 */
   function fitCluster() {
-    var k = Math.min(window.innerWidth / W, window.innerHeight / H);
+    var vv = window.visualViewport;
+    var vw = (vv && vv.width) || window.innerWidth;
+    var vh = (vv && vv.height) || window.innerHeight;
+    var k = Math.min(vw / W, vh / H);
     document.body.style.transform = 'scale(' + k + ')';
   }
   window.addEventListener('resize', fitCluster);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitCluster);
   fitCluster();
   var CX = 300, CY = 330, R = 196;
   var A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5;

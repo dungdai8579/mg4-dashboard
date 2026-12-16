@@ -566,7 +566,7 @@
       <div class="box">
         <div class="box-h"><div class="box-t">显示屏<span class="tag">Display</span></div></div>
         <table class="tbl" id="disp-tbl"></table>
-        <div class="hint">CSS = 物理 ÷ WebView devicePixelRatio（网页实读，不再写死 1.125）</div>
+        <div class="hint" id="disp-hint">CSS = 物理 ÷ dpr</div>
       </div>
       </div>
     </div>
@@ -705,7 +705,9 @@ function renderDisplays() {
     if (!arr || !arr.length) return;
     /* 低配车 WebView dpr=1.125、2560 屏那台是 1.5（density 随 dpi），写死 1.125 会把 CSS 算大 1.33 倍 */
     var dpr = window.devicePixelRatio || 1.125;
-    var h = '<tr><th>屏</th><th>分辨率</th><th>dpi</th><th>CSS (dpr ' + dpr + ')</th><th>状态</th></tr>';
+    var dh = document.getElementById('disp-hint');
+    if (dh) dh.textContent = 'dpr = ' + dpr + '，CSS 尺寸 = 物理 ÷ dpr';
+    var h = '<tr><th>屏</th><th>分辨率</th><th>dpi</th><th>CSS</th><th>状态</th></tr>';
     for (var i = 0; i < arr.length; i++) {
       var d = arr[i];
       var cw = Math.round(d.w / dpr);
