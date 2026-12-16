@@ -1758,7 +1758,7 @@ document.getElementById('close').addEventListener('click', function () {
       cur = target;
       /* Java 只回成功/失败，提示语按开关方向给，后面带上实际写入的值 */
       var bad = !r || r.indexOf('失败') >= 0 || r.indexOf('未连接') >= 0;
-      note.textContent = bad ? r : (v ? '已禁用' : ('使用系统配置 ' + cur));
+      note.textContent = bad ? r : (v ? '已禁用系统配置' : ('使用系统配置 ' + cur));
     }));
     note.textContent = s === '' ? '读不到' : (on ? '已禁用' : ('使用系统配置 ' + cur));
   }
