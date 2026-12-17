@@ -53,6 +53,8 @@ BG = {
     "0": os.path.join(_BG_DIR, "main.png"),
     "1": os.path.join(_BG_DIR, "cluster.png"),
     "2": os.path.join(_BG_DIR, "app.png"),
+    # 副屏 1920×480（条屏，4:1）
+    "3": os.path.join(_BG_DIR, "cluster2.png"),
 }
 
 # 车机上的两块屏，单位是 CSS px（已按 dpr 1.125 换算过）
@@ -61,6 +63,8 @@ SCREENS = {
     "0": {"w": 1708, "h": 880, "name": "主屏 display 0", "slot": "0"},
     "1": {"w": 1139, "h": 684, "name": "副屏 display 1", "slot": "1"},
     "2": {"w": 1708, "h": 880, "name": "应用内（主屏）", "slot": "0"},
+    # 副屏的另一种屏：1920×480 / dpi 240 → dpr1.5 → CSS 1280×320；数据仍走副屏通道
+    "3": {"w": 1280, "h": 320, "name": "副屏 1920×480", "slot": "1"},
 }
 
 
@@ -238,16 +242,22 @@ def page_screen(name):
     return "0"
 
 
+PAGES_DIR = os.path.join(ROOT, "dev", "pages")
+
+
 def find_page(name):
-    """按文件名找页面。只读 assets/，改完刷新就是最新。"""
-    p = os.path.join(ASSETS, name)
-    return p if os.path.isfile(p) and p.endswith(".html") else None
+    """按文件名找页面。优先 dev/pages/（预览草稿，不进 APK），再 assets/。"""
+    for d in (PAGES_DIR, ASSETS):
+        p = os.path.join(d, name)
+        if os.path.isfile(p) and p.endswith(".html"):
+            return p
+    return None
 
 
 def list_pages():
-    """返回 [(文件名, 来源)]。只扫 assets/。"""
+    """返回 [(文件名, 来源)]。扫 dev/pages/ + assets/。"""
     out, seen = [], set()
-    for d, tag in ((ASSETS, "assets"),):
+    for d, tag in ((PAGES_DIR, "dev"), (ASSETS, "assets")):
         if not os.path.isdir(d):
             continue
         for name in sorted(os.listdir(d)):
@@ -908,6 +918,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         '<div class="tag" style="color:#4fc3f7">%s</div>'
                         '<a class="btn" href="/p?f=%s">预览</a></div>'
                         % (name, sc["name"], sc["w"], sc["h"], src, q)
+                    )
+                # 同一个页面挂在多块屏上（如 ui-cluster.html 同时是 1280×768 副屏和
+                # 1920×480 条屏）：除了主尺寸，再补一行备用尺寸的预览入口
+                for s in load_cfg().get("screens", []):
+                    if not s.get("enabled", True):
+                        continue
+                    nm = s.get("html") or ""
+                    d = str(s.get("display", 0))
+                    if not find_page(nm) or d == page_screen(nm):
+                        continue
+                    sc2 = SCREENS.get(d)
+                    if not sc2:
+                        continue
+                    rows.append(
+                        '<div class="row"><div class="nm">%s</div>'
+                        '<div class="tag">%s · %d×%d</div>'
+                        '<div class="tag" style="color:#4fc3f7">%s</div>'
+                        '<a class="btn" href="/p?f=%s&d=%s">预览</a></div>'
+                        % (nm, sc2["name"], sc2["w"], sc2["h"],
+                           s.get("name", "screen" + d), urllib.parse.quote(nm), d)
                     )
                 body = INDEX % {"rows": "\n".join(rows)}
             else:

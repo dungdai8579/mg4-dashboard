@@ -130,6 +130,24 @@ body{margin:0;width:1139px;height:684px;transform-origin:0 0;background:transpar
 .mini b{font-size:36px;font-weight:600;line-height:1;color:#e6fbff}
 #m-alt{left:18px;top:72px}
 #m-out{right:18px;top:72px}
+
+/* ================= 条屏版式 body.strip（1920×480 / dpi240 → CSS 1280×320，4:1）=================
+   body.strip 由 fitCluster() 按视口比例切（vw/vh > 2.8），正常副屏 1139×684 完全不受影响。
+   只留：右上并排海拔+温度、右侧 Trip1 圆表、底部居中歌词条（宽 512 = 屏宽 2/5）；
+   胎压/方向盘转角、电流条 隐藏。 */
+body.strip{width:1280px;height:320px}
+body.strip #gauge{left:1020px;top:65px;transform:scale(.56);transform-origin:0 0}
+body.strip #tire,body.strip #amp{display:none}
+body.strip .mini{transform:scale(.56);transform-origin:0 0}
+body.strip #m-alt{left:12px;top:12px}
+body.strip #m-out{left:1167px;top:12px;right:auto}
+/* 背景条占满全宽；里面图标/歌名/歌词仍按原来居中那 512 的位（左移 384），内容位置不变 */
+body.strip #foot{left:0;top:272px;width:1280px;height:48px;padding-bottom:0;border-radius:0}
+body.strip #foot::after{display:none}
+body.strip #foot .mp{left:394px;top:8px;width:32px;height:32px}
+body.strip #foot .mp svg{width:32px;height:32px}
+body.strip #foot .mt{left:436px;top:0;height:48px;line-height:48px;font-size:20px;max-width:200px}
+body.strip #foot .ma{left:440px;right:392px;top:0;height:48px;line-height:48px;font-size:26px}
 </style></head>
 <body>
 <canvas id="fx"></canvas>
@@ -186,7 +204,12 @@ body{margin:0;width:1139px;height:684px;transform-origin:0 0;background:transpar
 <script>
 (function () {
   var TAU = Math.PI * 2;
-  var W = 1139, H = 684;
+  /* 两套版式，按实际视口宽高比自动切（CSS 看 body.strip）：
+     正常副屏 1139×684（ratio 1.665；1280×768 / dpr 1.125）
+     条屏     1280×320（ratio 4.0；1920×480 / dpi240 → dpr 1.5）
+     W/H=设计尺寸；G/GX/GY=圆表映射：设计 (300,330) 缩 G 倍后中心落到 (GX,GY)。
+     正常那套 G=1、GX=300、GY=330 → 画布变换与原来逐项相同。 */
+  var W = 1139, H = 684, G = 1, GX = 300, GY = 330;
   /* 位图按物理像素来：设计 1139×684 对应物理 1281×770（dpr 1.125）。
      原来位图只有 W*S=569×342，被放大 2.25 倍显示，文字和圆环边缘全是插值灰边。 */
   var DPR = window.devicePixelRatio || 1;
@@ -199,8 +222,20 @@ body{margin:0;width:1139px;height:684px;transform-origin:0 0;background:transpar
     var vv = window.visualViewport;
     var vw = (vv && vv.width) || window.innerWidth;
     var vh = (vv && vv.height) || window.innerHeight;
+    var strip = vw / vh > 2.8;
+    var lay = strip
+      ? { W: 1280, H: 320, G: 0.56, GX: 1130, GY: 175 }
+      : { W: 1139, H: 684, G: 1,    GX: 300,  GY: 330 };
+    W = lay.W; H = lay.H; G = lay.G; GX = lay.GX; GY = lay.GY;
+    if (document.body.classList.contains('strip') !== strip)
+      document.body.classList.toggle('strip', strip);
     var k = Math.min(vw / W, vh / H);
     document.body.style.transform = 'scale(' + k + ')';
+    /* 切了版式要重设画布位图尺寸（首次进来 cv 还没建，下面按 W/H 建） */
+    if (cv) {
+      var cw = Math.round(W * DPR * 0.75), ch = Math.round(H * DPR * 0.75);
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    }
   }
   window.addEventListener('resize', fitCluster);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fitCluster);
@@ -291,8 +326,12 @@ body{margin:0;width:1139px;height:684px;transform-origin:0 0;background:transpar
     soc += (socTgt - soc) * Math.min(1, dt / 400);
     f = Math.max(0, Math.min(1, spdCur / 160));
 
-    ctx.setTransform(DPR * 0.75, 0, 0, DPR * 0.75, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    /* 先 identity 清整幅位图（不跟随圆表变换）；再设圆表映射：
+     设计 (300,330) 缩 G 倍 → 屏幕 (GX,GY)；正常版 G=1 时等于原来的 ctx.scale(DPR*.75) */
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(DPR * 0.75 * G, 0, 0, DPR * 0.75 * G,
+      (GX - 300 * G) * DPR * 0.75, (GY - 330 * G) * DPR * 0.75);
 
     var h = hue();
 

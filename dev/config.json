@@ -15,6 +15,12 @@
       "html": "ui-cluster.html",
       "name": "cluster",
       "enabled": true
+    },
+    {
+      "display": 3,
+      "html": "ui-cluster.html",
+      "name": "cluster480",
+      "enabled": true
     }
   ]
 }
