@@ -1,6 +1,7 @@
 package ov.dash;
 
 import android.content.Context;
+import android.content.Intent;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -581,6 +582,15 @@ final class HttpFeed {
         }
         Log.e(TAG, "files put " + dst + " " + got + "B");
         sendJson(s, "{\"ok\":true,\"size\":" + got + "}");
+        /* 2D 宠物的 pet.png 只在页面初始化时读一次（?v=时间戳）。
+           但 Live2D 生效中 2D 根本不画，没必要重建 WebView（会清曲线）；
+           只有当前用内置 2D 宠物（live2d 为空）才 reload。 */
+        if ("pet.png".equals(name)) {
+            Config c = DashService.config();
+            if (c == null || c.live2d == null || c.live2d.isEmpty()) {
+                ctx.sendBroadcast(new Intent(DashService.ACTION_RELOAD).setPackage(ctx.getPackageName()));
+            }
+        }
     }
 
     /** POST /files/del?path= —— 删文件或整个目录，命中保护名单直接拒绝 */

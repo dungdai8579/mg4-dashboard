@@ -287,6 +287,9 @@
     if (!l2dPath) {
       Pet.on = false;
       if (l2dModel) { l2dApp.stage.removeChild(l2dModel); l2dModel.destroy(); l2dModel = null; }
+      /* 切回 2D 时重读一次 pet.png：页面加载时只读一次，上传新图后靠这里生效 */
+      PET_CUSTOM_OK = false;
+      PET_CUSTOM.src = 'file:///sdcard/Download/ov.dash/pet.png?v=' + Date.now();
       return;
     }
     if (l2dApp) { loadL2dModel(l2dPath); return; }

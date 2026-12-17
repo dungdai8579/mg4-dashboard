@@ -460,6 +460,7 @@ public class Main extends Activity {
                 Config c = Config.load(f);
                 c.live2d = path == null ? "" : path;
                 c.save(f);
+                /* 只热更新 cfg.live2d（light），页面 onData 里 l2d 变化由 pet.js 自己热切，别重建 WebView */
                 sendBroadcast(new Intent(DashService.ACTION_CONFIG).setPackage(getPackageName()));
                 return "";
             } catch (Throwable t) {

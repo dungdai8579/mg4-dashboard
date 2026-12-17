@@ -492,9 +492,9 @@
               </button>
             </div>
           </div>
-          <div class="row" id="row-l2d-model" style="cursor:pointer">
+          <div class="row">
             <div class="k">模型</div>
-            <div class="v"><span id="l2d-model" class="url">—</span></div>
+            <div class="v"><button class="val page" id="l2d-model">内置宠物</button></div>
           </div>
           <div class="row">
             <div class="k">操作</div>
@@ -1642,13 +1642,12 @@ document.getElementById('btn-l2d-install').onclick = function () {
 
 window.onLive2DInstall = function (text, bad) { toast(text, bad); refreshL2D(); };
 
+/* 选中只改内存里的 cfg，不直接写盘也不热重载；点「保存并应用」后由 dash.save 落盘，
+   走 light 广播把 cfg.live2d 搬过去，onData 的 l2d 变化由 pet.js 自己热切（不重建 WebView） */
 function pickModel(p) {
-  var err = '';
-  try { err = dash.live2dSet(p || ''); } catch (e) { err = String(e); }
-  if (err) { toast('设置失败：' + err, true); return; }
   if (cfg) cfg.live2d = p || '';
-  toast(p ? ('已启用 ' + p.split('/').pop()) : '已清除，回到内置宠物');
   refreshL2D();
+  markDirty();
 }
 
 function openModelSheet() {
@@ -1696,7 +1695,7 @@ function importZip(p) {
   pickModel(r);
 }
 
-document.getElementById('row-l2d-model').onclick = openModelSheet;
+document.getElementById('l2d-model').onclick = openModelSheet;
 
 document.getElementById('btn-carcmd-install').onclick = function () {
   if (!window.dash || !dash.installCarCmd) { toast('预览环境不支持', true); return; }
@@ -1764,7 +1763,7 @@ document.getElementById('close').addEventListener('click', function () {
       var bad = !r || r.indexOf('失败') >= 0 || r.indexOf('未连接') >= 0;
       note.textContent = bad ? r : (v ? '已禁用系统配置' : ('使用系统配置 ' + cur));
     }));
-    note.textContent = s === '' ? '读不到' : (on ? '已禁用' : ('使用系统配置 ' + cur));
+    note.textContent = s === '' ? '读不到' : (on ? '已禁用系统配置' : ('使用系统配置 ' + cur));
   }
   bind('sk-left', LEFT, 'sk-left-note');
   bind('sk-right', RIGHT, 'sk-right-note');
