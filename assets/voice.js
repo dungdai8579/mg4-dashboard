@@ -22,6 +22,23 @@ var VOICE = (function () {
     fetch(BASE + '/say?text=' + encodeURIComponent(text)).catch(function () {});
   }
 
+  /** 合成并播放：把文本合成到 file.wav，合成完自动播（carcmd /synth?play=1）；cb(ok) 可选 */
+  function synth(text, file, cb) {
+    if (!text || !file) return;
+    fetch(BASE + '/synth?text=' + encodeURIComponent(text)
+        + '&file=' + encodeURIComponent(file) + '&play=1')
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (cb) cb(!!(j && j.ok)); })
+      .catch(function () { if (cb) cb(false); });
+  }
+
+  /** carcmd 在不在：GET /ping 能通就算可用，cb(ok) */
+  function ping(cb) {
+    fetch(BASE + '/ping').then(function (r) { return r.json(); })
+      .then(function (j) { if (cb) cb(!!(j && j.ok)); })
+      .catch(function () { if (cb) cb(false); });
+  }
+
   function sayStop() {
     fetch(BASE + '/say?stop=1').catch(function () {});
   }
@@ -51,6 +68,6 @@ var VOICE = (function () {
 
   function state() { return conn; }
 
-  return { say: say, sayStop: sayStop, voiceOn: voiceOn, voiceOff: voiceOff,
+  return { say: say, synth: synth, ping: ping, sayStop: sayStop, voiceOn: voiceOn, voiceOff: voiceOff,
            start: start, state: state };
 })();

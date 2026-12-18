@@ -82,6 +82,10 @@
   .gear-voice input[type=text]{font-size:18px;padding:11px 14px;border-radius:9px;
     border:1px solid #2e4150;background:#1b2833;color:#d8e6ee;font-family:inherit;flex:1 1 auto;min-width:0}
   .gear-voice input[type=text]:focus{outline:1px solid #00b8d4}
+  /* 合成并播放按钮常显；还需要合成时加 .hot 红底白字 */
+  .gear-voice .gv-play{margin-left:12px;flex:0 0 auto;min-width:112px}
+  .gear-voice .gv-play.hot{background:#e53935;color:#fff;border-color:#e53935}
+  .gear-voice .gv-play.hot:active{background:#c62828}
 
   .row{display:flex;align-items:center;margin-bottom:22px}
   .row:last-child{margin-bottom:0}
@@ -412,13 +416,13 @@
           <div class="box-h"><div class="box-t">换挡语音<span class="tag">档位变化时播报，留空则跳过</span></div></div>
           <div class="row">
             <div class="k">启用</div>
-            <div class="v inline"><span id="gear-voice-on"></span></div>
+            <div class="v inline"><span id="gear-voice-on"></span><span class="rnote" id="gv-note">点击合成用来缓存语音文件</span></div>
           </div>
-          <div class="row"><div class="k">P 档</div><div class="v"><input type="text" id="gv-p" placeholder="不播报"></div></div>
-          <div class="row"><div class="k">D 档</div><div class="v"><input type="text" id="gv-d" placeholder="不播报"></div></div>
-          <div class="row"><div class="k">R 档</div><div class="v"><input type="text" id="gv-r" placeholder="不播报"></div></div>
-          <div class="row"><div class="k">N 档</div><div class="v"><input type="text" id="gv-n" placeholder="不播报"></div></div>
-          <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"></div></div>
+          <div class="row"><div class="k">P 档</div><div class="v"><input type="text" id="gv-p" placeholder="不播报"><button class="mini gv-play" data-k="P">播放</button></div></div>
+          <div class="row"><div class="k">D 档</div><div class="v"><input type="text" id="gv-d" placeholder="不播报"><button class="mini gv-play" data-k="D">播放</button></div></div>
+          <div class="row"><div class="k">R 档</div><div class="v"><input type="text" id="gv-r" placeholder="不播报"><button class="mini gv-play" data-k="R">播放</button></div></div>
+          <div class="row"><div class="k">N 档</div><div class="v"><input type="text" id="gv-n" placeholder="不播报"><button class="mini gv-play" data-k="N">播放</button></div></div>
+          <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"><button class="mini gv-play" data-k="Parking">播放</button></div></div>
         </div>
 
         <div class="box">
@@ -628,6 +632,7 @@
 </div>
 
 <script src="qrcode.js"></script>
+<script src="voice.js"></script>
 <script>
 var info = null, cfg = null, pages = [];
 /* 换挡语音默认文案：配置里没有对应字段时用这些（不写进配置，留空就是用户清掉了） */
@@ -876,15 +881,78 @@ function renderConfig() {
   gvOn.appendChild(mkSwitch(!!cfg.trip.voiceOn, function (v) {
     cfg.trip.voiceOn = v;
     markDirty();
+    if (v) { gvArm = true; gvDone = {}; }   /* 手动打开启用：5 个按钮全部提示为待合成 */
+    gvSync();
   }));
+  var gvBase = {};                       /* 已保存文案，用于判断这行有没有改过 */
+  var gvDone = {};                       /* 按当前文案已点过合成的 */
+  var gvArm = false;                     /* 本次页面里手动点过启用 */
+  var gvOk = true;                       /* carcmd 在不在（装且运行） */
   [['gv-p', 'voiceP'], ['gv-d', 'voiceD'], ['gv-r', 'voiceR'], ['gv-n', 'voiceN'], ['gv-parking', 'voiceParking']].forEach(function (it) {
     var input = document.getElementById(it[0]);
     input.value = cfg.trip[it[1]] != null ? cfg.trip[it[1]] : GVG[it[1]];
+    gvBase[it[0].slice(3)] = input.value;
     input.oninput = function () {
       cfg.trip[it[1]] = input.value.trim();
       markDirty();
+      gvSync();
     };
   });
+  /* 合成并播放按钮：常显。改过文案 / 本次点过启用 且还没按当前文案点过合成 →
+     文案变「合成并播放」+ 红底白字样式；否则是「播放」 */
+  var gvBtns = document.querySelectorAll('.gv-play');
+  function gvSync() {
+    for (var i = 0; i < gvBtns.length; i++) {
+      var k = gvBtns[i].getAttribute('data-k').toLowerCase();
+      var inp = document.getElementById('gv-' + k);
+      var empty = !inp || !inp.value.trim();                /* 文案为空：没东西可合成，不显示按钮 */
+      gvBtns[i].style.display = empty ? 'none' : '';
+      if (empty) continue;
+      gvBtns[i].disabled = !gvOk;                            /* carcmd 不在：禁用 */
+      if (!gvOk) { gvBtns[i].className = 'mini gv-play'; gvBtns[i].textContent = '播放'; continue; }
+      var changed = !!inp && inp.value !== gvBase[k];
+      var done = !!inp && gvDone[k] === inp.value;          /* 这段文案已点过合成 */
+      var hot = (changed || gvArm) && !done;                 /* 还需合成 */
+      gvBtns[i].className = 'mini gv-play' + (hot ? ' hot' : '');
+      gvBtns[i].textContent = hot ? '合成并播放' : '播放';
+    }
+  }
+  gvSync();
+  /* carcmd 可用性：优先用 dash.carcmdStatus()（能区分没装/没跑），预览环境退回 ping */
+  function gvCheck() {
+    var s = null;
+    try { if (window.dash && dash.carcmdStatus) s = JSON.parse(dash.carcmdStatus()); } catch (e) {}
+    if (s) { gvApply(!!s.installed && !!s.running); return; }
+    if (typeof VOICE !== 'undefined' && VOICE.ping) VOICE.ping(gvApply);
+  }
+  function gvApply(ok) {
+    gvOk = ok;
+    var note = document.getElementById('gv-note');
+    note.textContent = ok ? '点击合成用来缓存语音文件' : '未检测到车机控制扩展插件，换挡语音不可用';
+    note.style.color = ok ? '' : '#ffb74d';
+    var sw = document.querySelector('#gear-voice-on input');
+    if (sw) sw.disabled = !ok;
+    gvSync();
+  }
+  window.gvCheck = gvCheck;
+  gvCheck();
+  /* 点一下：用输入框当前文本重新合成并自动播；受理成功就把按钮回落为「播放」 */
+  var plays = document.querySelectorAll('.gv-play');
+  for (var pi = 0; pi < plays.length; pi++) {
+    plays[pi].onclick = function () {
+      var k = this.getAttribute('data-k');
+      var input = document.getElementById('gv-' + k.toLowerCase());
+      var text = input ? input.value.trim() : '';
+      if (!text) { toast('文案为空，不播报', true); return; }
+      if (typeof VOICE !== 'undefined' && VOICE.synth) {
+        VOICE.synth(text, k, function (ok) {
+          if (!ok) { toast('合成失败，请先下载车机控制扩展插件', true); return; }
+          gvDone[k.toLowerCase()] = input.value;
+          gvSync();
+        });
+      }
+    };
+  }
 
   segFill('trip-store', [['internal', '内部存储'], ['usb', 'U 盘']],
     function () { return cfg.trip.storage; },
@@ -1621,6 +1689,7 @@ function switchSub(name) {
     ps[j].className = ps[j].id === 'sub-' + name ? 'subpane on' : 'subpane';
   }
   if (name === 'trip' && window.loadTrips) loadTrips();
+  if (name === 'input' && window.gvCheck) window.gvCheck();
 }
 for (var si = 0; si < subtabs.length; si++) {
   subtabs[si].onclick = function () { switchSub(this.getAttribute('data-sub')); };
