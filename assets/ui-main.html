@@ -669,7 +669,88 @@ var skUntil = 0;
 var skDownAt = 0;
 var wiperKeyAt = 0;     /* 切雨刮档位按键的防连发 */
 var wiperSteerKey = 'left';   /* 切雨刮档位绑哪个键：off/left/right（用户配置项） */
-window.onSteerKey = function (code, flag, down) {
+/* 空调控制模式：长按中键进入，短按中键开关 AC，上下调温度，左右调风量，10s 无操作退出 */
+var climateMode = false;      /* 是否空调模式 */
+var climateTimer = null;      /* 超时退出定时器 */
+var climateTemp = 24;         /* 本地温度记忆（车机设定值读不到，只能记本地） */
+var climateFan = 3;           /* 本地风量记忆 */
+var acOn = false;             /* AC 开关记忆（用于播报） */
+var CLIMATE_TIMEOUT = 15000;  /* 空调模式超时（毫秒），默认 15 秒，用户配置项 */
+var centerKeyMode = 'climate';  /* 右侧摇杆中键：music=仅音乐 / climate=长按空调（用户配置项） */
+var mediaPlaying = 0;          /* 媒体播放状态：3=播放中 2=暂停 0=停止 */
+var mediaVol = 10;             /* 本地音量记忆（读不到实时音量，只能记本地） */
+
+function enterClimate() {
+  climateMode = true;
+  if (typeof VOICE !== 'undefined') VOICE.say('空调控制模式');
+  skText = '空调模式';
+  skUntil = Date.now() + 4000;
+  settle = 60;
+  resetClimateTimer();
+}
+function exitClimate(silent) {
+  climateMode = false;
+  if (climateTimer) { clearTimeout(climateTimer); climateTimer = null; }
+  if (!silent && typeof VOICE !== 'undefined') VOICE.say('音乐控制模式');
+  skText = '音乐模式';
+  skUntil = Date.now() + 4000;
+  settle = 60;
+}
+function resetClimateTimer() {
+  if (climateTimer) clearTimeout(climateTimer);
+  climateTimer = setTimeout(function () { exitClimate(true); }, CLIMATE_TIMEOUT);
+}
+function runCmd(cmd, value) {
+  var q = 'cmd=' + encodeURIComponent(cmd);
+  if (value != null) q += '&value=' + encodeURIComponent(String(value));
+  try { dash.run(q); } catch (e) {}
+}
+
+window.onSteerKey = function (code, flags, down) {
+  var isLong = (flags & 128) !== 0;   /* KeyEvent.FLAG_LONG_PRESS */
+
+  /* 中键长按：切换模式（仅 climate 模式下生效） */
+  if (code === 514 && isLong && centerKeyMode === 'climate') {
+    if (!down) {
+      if (climateMode) exitClimate(false); else enterClimate();
+    }
+    return;
+  }
+
+  /* 空调模式 */
+  if (climateMode) {
+    if (!down) {
+      resetClimateTimer();
+      if (code === 514) {
+        /* 短按中键：开关 AC */
+        acOn = !acOn;
+        runCmd(acOn ? '打开AC' : '关闭AC');
+        if (typeof VOICE !== 'undefined') VOICE.say(acOn ? '已打开AC' : '已关闭AC');
+        skText = acOn ? 'AC 开' : 'AC 关';
+      } else if (code === 512) {
+        climateTemp = Math.min(30, climateTemp + 1);
+        runCmd('空调温度', climateTemp);
+        skText = '温度 ' + climateTemp + '℃';
+      } else if (code === 513) {
+        climateTemp = Math.max(16, climateTemp - 1);
+        runCmd('空调温度', climateTemp);
+        skText = '温度 ' + climateTemp + '℃';
+      } else if (code === 508) {
+        climateFan = Math.max(1, climateFan - 1);
+        runCmd('空调风速', climateFan);
+        skText = '风量 ' + climateFan;
+      } else if (code === 510) {
+        climateFan = Math.min(7, climateFan + 1);
+        runCmd('空调风速', climateFan);
+        skText = '风量 ' + climateFan;
+      }
+      skUntil = Date.now() + 4000;
+      settle = 60;
+    }
+    return;
+  }
+
+  /* 音乐模式（默认） */
   /* 507=左★ 523=右★ 508/510=右←/→ 512/513=右↑/↓ 514=右CENTER，其他显示数字 */
   var name = code === 507 ? '左★' : (code === 523 ? '右★'
           : code === 508 ? '右←' : code === 510 ? '右→'
@@ -692,7 +773,36 @@ window.onSteerKey = function (code, flag, down) {
   } else {
     var ms = skDownAt ? (Date.now() - skDownAt) : 0;
     skDownAt = 0;
-    skText = name + ' 按住 ' + ms + 'ms';
+    if (ms < 500) {
+      if (code === 514) {
+        /* 中键短按：中键独占时由 ov.dash 主动控制播放/暂停 */
+        if (mediaPlaying === 3) {
+          runCmd('暂停播放');
+          skText = '暂停播放';
+        } else {
+          runCmd('播放音乐');
+          skText = '播放音乐';
+        }
+      } else if (code === 512) {
+        mediaVol = Math.min(30, mediaVol + 1);
+        runCmd('音量', mediaVol);
+        skText = '音量 ' + mediaVol;
+      } else if (code === 513) {
+        mediaVol = Math.max(0, mediaVol - 1);
+        runCmd('音量', mediaVol);
+        skText = '音量 ' + mediaVol;
+      } else if (code === 508) {
+        runCmd('上一曲');
+        skText = '上一曲';
+      } else if (code === 510) {
+        runCmd('下一曲');
+        skText = '下一曲';
+      } else {
+        skText = name + ' 按住 ' + ms + 'ms';
+      }
+    } else {
+      skText = name + ' 按住 ' + ms + 'ms';
+    }
   }
   skUntil = Date.now() + 4000;
   settle = 60;   /* 触发重绘，否则画面静止时不会刷新 */
@@ -726,6 +836,7 @@ window.onData = function (d) {
   if (d.BMS_DISP_PACK_CURRENT_ORG != null) current = d.BMS_DISP_PACK_CURRENT_ORG;
   if (d.BMS_DISP_PACK_VOL_ORG != null) voltage = d.BMS_DISP_PACK_VOL_ORG;
   if (d.GEAR != null) gear = Number(d.GEAR);
+  if (d.mediaPlaying != null) mediaPlaying = Number(d.mediaPlaying);
   /* IAUTOHOLDSYSSTS 才是实际驻车状态；AUTOHOLD 只是功能开关，P 档也恒为 1 */
   if (d.IAUTOHOLDSYSSTS != null) autoHold = Number(d.IAUTOHOLDSYSSTS) === 1;
   if (d.PILOT_STEERING_ANGLE != null) steer = Number(d.PILOT_STEERING_ANGLE);
@@ -854,7 +965,13 @@ EVT.hold = function (e) {
     ] },
     { title: '自定义按键', items: [
       { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select',
-        options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' }
+        options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' },
+      { key: 'centerKeyMode', label: '右侧摇杆中键', type: 'select',
+        options: [['music', '仅音乐'], ['climate', '长按空调']], default: 'climate',
+        note: '仅音乐：中键只控制播放/暂停；长按空调：长按进入空调控制模式' },
+      { key: 'climateTimeout', label: '空调模式超时', type: 'select',
+        options: [['5', '5 秒'], ['10', '10 秒'], ['15', '15 秒'], ['30', '30 秒'], ['60', '60 秒']],
+        default: '15', note: '无操作多少秒后自动退回音乐模式' }
     ] }
   ];
   function applyCfg(v) {
@@ -864,6 +981,10 @@ EVT.hold = function (e) {
       settle = 2;                        /* 触发重绘，让背景上的卡片立即按新值画 */
     }
     if (v.wiperSteerKey != null) wiperSteerKey = String(v.wiperSteerKey);
+    if (v.centerKeyMode != null) centerKeyMode = String(v.centerKeyMode);
+    if (v.climateTimeout != null) {
+      CLIMATE_TIMEOUT = (Number(v.climateTimeout) || 15) * 1000;
+    }
   }
   window.onConfig = applyCfg;
   try {

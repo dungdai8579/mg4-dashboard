@@ -344,6 +344,10 @@
     margin:22px 2px 12px}
   .uc-head b{font-size:19px;font-weight:600;color:var(--accent-t)}
   .uc-head span{font-size:15px;color:var(--text3);margin-left:10px}
+  .uc-item{margin-bottom:22px}
+  .uc-item:last-child{margin-bottom:0}
+  .uc-item .row{margin-bottom:0}
+  .uc-note{font-size:15px;color:var(--text3);line-height:1.6;margin:8px 0 0 110px}
   .uc-in{font-size:18px;padding:11px 14px;border-radius:9px;border:1px solid var(--border2);
     background:var(--bg-input);color:var(--text);font-family:inherit;min-width:240px;max-width:460px}
   .uc-in:focus{outline:1px solid var(--accent)}
@@ -2137,6 +2141,7 @@ function ucPageBox(p) {
 }
 
 function ucRow(p, it) {
+  var wrap = el('div', 'uc-item');
   var row = el('div', 'row');
   row.appendChild(el('div', 'k', it.label || it.key));
   var v = el('div', 'v');
@@ -2186,7 +2191,11 @@ function ucRow(p, it) {
     v.appendChild(i);
   }
   row.appendChild(v);
-  return row;
+  wrap.appendChild(row);
+  if (it.note) {
+    wrap.appendChild(el('div', 'uc-note', it.note));
+  }
+  return wrap;
 }
 
 function ucSet(p, it, val) {

@@ -359,11 +359,11 @@ public class DashService extends Service {
         /* 按键回调在 binder 线程，切主线程再推 JS */
         SteerKey.onKey = new SteerKey.KeyCb() {
             @Override
-            public void onKey(final int keyCode, final int flag, final boolean down) {
+            public void onKey(final int keyCode, final int flags, final boolean down) {
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
-                        pushSteerKey(keyCode, flag, down);
+                        pushSteerKey(keyCode, flags, down);
                     }
                 });
             }
@@ -1041,9 +1041,9 @@ public class DashService extends Service {
         }
     }
 
-    /** 方向盘按键：推给各屏，页面自己决定怎么显示 */
-    private void pushSteerKey(int code, int flag, boolean down) {
-        String js = "window.onSteerKey&&window.onSteerKey(" + code + "," + flag + ","
+    /** 方向盘按键：推给各屏，页面自己决定怎么显示。flags 是 KeyEvent.getFlags()（含 FLAG_LONG_PRESS=128）。 */
+    private void pushSteerKey(int code, int flags, boolean down) {
+        String js = "window.onSteerKey&&window.onSteerKey(" + code + "," + flags + ","
                 + (down ? "true" : "false") + ")";
         for (ScreenCtx c : screens) {
             if (c.web == null) {

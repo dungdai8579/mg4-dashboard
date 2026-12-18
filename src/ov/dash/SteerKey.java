@@ -39,9 +39,9 @@ final class SteerKey {
     /** 上次注册到服务端的键码，重注册时先按它 remove。 */
     private static volatile int[] registered;
 
-    /** 按键回调：flag 是自定义键当前的功能值（-1 = 未设置/无功能） */
+    /** 按键回调：flags 是 KeyEvent.getFlags()，含 FLAG_LONG_PRESS(128)，页面用 flags & 128 判断长按 */
     interface KeyCb {
-        void onKey(int keyCode, int flag, boolean down);
+        void onKey(int keyCode, int flags, boolean down);
     }
 
     static volatile KeyCb onKey;
@@ -197,10 +197,11 @@ final class SteerKey {
                 }
                 if (ev != null) {
                     Log.e(TAG, "steer key code=" + ev.getKeyCode()
-                            + " action=" + ev.getAction() + " flag=" + flag);
+                            + " action=" + ev.getAction() + " flag=" + flag
+                            + " evFlags=" + ev.getFlags());
                     KeyCb cb = onKey;
                     if (cb != null) {
-                        cb.onKey(ev.getKeyCode(), flag, ev.getAction() == KeyEvent.ACTION_DOWN);
+                        cb.onKey(ev.getKeyCode(), ev.getFlags(), ev.getAction() == KeyEvent.ACTION_DOWN);
                     }
                 }
                 /* 消费控制：code 1 是同步调用，服务端读返回值决定是否拦截；
