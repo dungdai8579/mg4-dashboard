@@ -141,7 +141,7 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
-/* 分段绘制：数值段白色，标签/单位淡白，拉开层次 */
+/* 分段绘制：数值段亮白，标签/单位柔白，拉开层次 */
 function drawSegs(segs, x, y, align) {
   var w = 0, i;
   for (i = 0; i < segs.length; i++) w += ctx.measureText(segs[i][0]).width;
@@ -149,7 +149,7 @@ function drawSegs(segs, x, y, align) {
   var old = ctx.textAlign;
   ctx.textAlign = 'left';
   for (i = 0; i < segs.length; i++) {
-    ctx.fillStyle = segs[i][1] ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.48)';
+    ctx.fillStyle = segs[i][1] ? 'rgba(255,255,255,.96)' : 'rgba(255,255,255,.60)';
     ctx.fillText(segs[i][0], sx, y);
     sx += ctx.measureText(segs[i][0]).width;
   }
@@ -159,9 +159,23 @@ function drawSegs(segs, x, y, align) {
 var cardAlpha = 0.82;          /* 卡片底色透明度，用户配置 cardOpacity（默认 82%） */
 function card(x, y, w, h) {
   roundRect(x, y, w, h, 16);
-  ctx.fillStyle = 'rgba(6,13,22,' + cardAlpha.toFixed(3) + ')';
+  ctx.fillStyle = 'rgba(7,14,24,' + cardAlpha.toFixed(3) + ')';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(0,229,255,.15)';
+
+  /* 顶部微亮 / 底部压暗：不破坏 cardOpacity 配置，增加玻璃 HUD 层次 */
+  ctx.save();
+  roundRect(x, y, w, h, 16);
+  ctx.clip();
+  var lg = ctx.createLinearGradient(0, y, 0, y + h);
+  lg.addColorStop(0, 'rgba(255,255,255,.045)');
+  lg.addColorStop(0.38, 'rgba(255,255,255,0)');
+  lg.addColorStop(1, 'rgba(0,0,0,.18)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+
+  roundRect(x, y, w, h, 16);
+  ctx.strokeStyle = 'rgba(0,229,255,.18)';
   ctx.lineWidth = 1;
   ctx.stroke();
 }
@@ -170,29 +184,52 @@ function drawSeries(s, x, y, w, h) {
   card(x, y, w, h);
 
   var inX = x + 20, inW = w - 40;
-  var topPad = 58, botPad = 14;
+  var plotW = inW - 18;                 /* 右侧给刻度标签留 18px，曲线尽量向右铺满 */
+  var topPad = 54, botPad = 42;         /* 底部留出独立页脚区 */
   var mid = y + topPad + (h - topPad - botPad) / 2;
   var half = (h - topPad - botPad) * 0.38;
 
-  /* 标题 + 当前值 */
+  /* 标题 + 左侧强调竖条 */
   ctx.textAlign = 'left';
-  ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
-  ctx.fillStyle = 'rgba(' + s.c + ',.7)';
-  ctx.fillText(s.name, x + 20, y + 28);
+  ctx.fillStyle = 'rgba(' + s.c + ',.95)';
+  roundRect(x + 20, y + 15, 3, 14, 1.5);
+  ctx.fill();
+
+  ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = 'rgba(' + s.c + ',.82)';
+  ctx.fillText(s.name, x + 29, y + 28);
 
   var cv = s.key === 'speed' ? speed : current;
-  /* 功率大字：电压×电流现算，|值|<1kW 两位小数否则一位 */
-  ctx.textAlign = 'right';
-  ctx.font = '700 28px -apple-system, "Noto Sans CJK SC", sans-serif';
-  ctx.fillStyle = 'rgba(' + s.c + ',.95)';
+  var valStr, unitStr;
   if (s.key === 'current') {
     var kw = current * voltage / 1000;
-    ctx.fillText((Math.abs(kw) < 1 ? kw.toFixed(2) : kw.toFixed(1)) + ' kW', x + w - 20, y + 42);
+    valStr = (Math.abs(kw) < 1 ? kw.toFixed(2) : kw.toFixed(1));
+    unitStr = ' kW';
   } else {
-    ctx.fillText(cv.toFixed(s.dec) + ' ' + s.unit, x + w - 20, y + 42);
+    valStr = cv.toFixed(s.dec);
+    unitStr = ' ' + s.unit;
   }
 
-  /* 速度卡片右下角直接显示档位值。GEAR 是顺序编码：P=2 R=3 N=4 D=5（这台车机实测） */
+  /* 右上角：大数字 + 小单位 */
+  ctx.textAlign = 'right';
+  ctx.font = '500 15px -apple-system, "Noto Sans CJK SC", sans-serif';
+  var unitW = ctx.measureText(unitStr).width;
+  ctx.fillStyle = 'rgba(' + s.c + ',.65)';
+  ctx.fillText(unitStr, x + w - 20, y + 42);
+
+  ctx.font = '700 28px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = 'rgba(' + s.c + ',.98)';
+  ctx.fillText(valStr, x + w - 20 - unitW, y + 42);
+
+  /* 底部页脚分隔线 */
+  ctx.strokeStyle = 'rgba(255,255,255,.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 20, y + h - 34);
+  ctx.lineTo(x + w - 20, y + h - 34);
+  ctx.stroke();
+
+  /* 速度卡片右下角：档位 */
   if (s.key === 'speed') {
     var g = '--';
     if (gear === 2) g = 'P';
@@ -200,19 +237,19 @@ function drawSeries(s, x, y, w, h) {
     else if (gear === 4) g = 'N';
     else if (gear === 5) g = autoHold ? '*D' : 'D';
     else if (gear) g = String(gear);
-    ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
-    drawSegs([[g, 1]], x + w - 20, y + h - 14, 'right');
+    ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
+    drawSegs([[g, 1]], x + w - 20, y + h - 12, 'right');
   }
 
-  /* 功率卡片右下角：电压 + 电流（功率大字在右上角，JS 现算） */
+  /* 功率卡片右下角：电压 + 电流 */
   if (s.key === 'current') {
-    ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.font = '500 17px -apple-system, "Noto Sans CJK SC", sans-serif';
     drawSegs([['电压 ', 0], [(voltage ? voltage.toFixed(1) : '--'), 1], [' V，', 0],
               ['电流 ', 0], [(current ? Math.abs(current).toFixed(1) : '--'), 1], [' A', 0]],
-             x + w - 20, y + h - 14, 'right');
+             x + w - 20, y + h - 12, 'right');
   }
 
-  /* 参考线：按量程映射，零线略亮。刻度贴右侧，够淡不抢曲线 */
+  /* 参考线：按量程映射，零线略亮。刻度统一右对齐 20px */
   ctx.lineWidth = 1;
   ctx.font = '500 13px -apple-system, "Noto Sans CJK SC", sans-serif';
   for (var k = 0; k < s.refs.length; k++) {
@@ -221,11 +258,11 @@ function drawSeries(s, x, y, w, h) {
     if (rt < 0 || rt > 1) continue;
     var ry = mid + half - rt * half * 2;
     var isZero = s.zero === rv;
-    ctx.strokeStyle = isZero ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.06)';
-    ctx.beginPath(); ctx.moveTo(inX, ry); ctx.lineTo(inX + inW, ry); ctx.stroke();
+    ctx.strokeStyle = isZero ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.08)';
+    ctx.beginPath(); ctx.moveTo(inX, ry); ctx.lineTo(inX + plotW, ry); ctx.stroke();
     ctx.textAlign = 'right';
-    ctx.fillStyle = isZero ? 'rgba(255,255,255,.40)' : 'rgba(255,255,255,.22)';
-    ctx.fillText(rv, x + w - 10, ry + 4.5);
+    ctx.fillStyle = isZero ? 'rgba(255,255,255,.58)' : 'rgba(255,255,255,.36)';
+    ctx.fillText(rv, x + w - 12, ry + 4.5);
   }
 
   if (samples.length < 2) return;
@@ -233,30 +270,52 @@ function drawSeries(s, x, y, w, h) {
   var step = Math.max(1, Math.floor(samples.length / 320));
   var n = samples.length, span = Math.max(1, n - 1);
 
-  ctx.beginPath();
-  var started = false;
+  var ptsPx = [];
+  var hasGap = false;
   for (var i = 0; i < n; i += step) {
     var sm = samples[i];
-    /* 功率卡：采样里存的是电流 A，由同点的电压现算 kW（数据源不动 Java） */
     var v = (s.key === 'current') ? sm.current * (sm.volt || 0) / 1000 : sm[s.key];
-    if (v == null || !isFinite(v)) { started = false; continue; }
-    var px = inX + (i / span) * inW;
+    if (v == null || !isFinite(v)) { hasGap = true; continue; }
+    var px = inX + (i / span) * plotW;
     var t = (v - s.min) / (s.max - s.min);
     t = Math.max(-0.12, Math.min(1.12, t));
     var py = mid + half - t * half * 2;
-    if (!started) { ctx.moveTo(px, py); started = true; }
-    else ctx.lineTo(px, py);
+    ptsPx.push(px, py);
   }
-  /* 两遍描边假辉光：粗低透明打底 + 细实色。
-     原 shadowBlur=8 要对整条折线的包围盒做高斯模糊，是主屏最贵的一项 */
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(' + s.c + ',.16)';
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(' + s.c + ',.92)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+
+  /* 曲线下方渐变填充 */
+  if (!hasGap && ptsPx.length >= 4) {
+    var baseY = mid + half;
+    ctx.beginPath();
+    ctx.moveTo(ptsPx[0], baseY);
+    for (var pi = 0; pi < ptsPx.length; pi += 2) {
+      ctx.lineTo(ptsPx[pi], ptsPx[pi + 1]);
+    }
+    ctx.lineTo(ptsPx[ptsPx.length - 2], baseY);
+    ctx.closePath();
+    var fg = ctx.createLinearGradient(0, mid - half, 0, baseY);
+    fg.addColorStop(0, 'rgba(' + s.c + ',.16)');
+    fg.addColorStop(1, 'rgba(' + s.c + ',0)');
+    ctx.fillStyle = fg;
+    ctx.fill();
+  }
+
+  /* 折线：两遍描边假辉光 */
+  if (ptsPx.length >= 4) {
+    ctx.beginPath();
+    ctx.moveTo(ptsPx[0], ptsPx[1]);
+    for (var li = 2; li < ptsPx.length; li += 2) {
+      ctx.lineTo(ptsPx[li], ptsPx[li + 1]);
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(' + s.c + ',.16)';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(' + s.c + ',.95)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  }
 }
 
 /* 航向角转成可读方位。8 个象限，偏角始终 ≤45°，不会出现「北偏东 89°」这种别扭说法 */
@@ -276,7 +335,6 @@ function bearingText(b) {
   return '北偏西 ' + (360 - d) + '°';
 }
 
-
 var LAST_DT = 0.033;   /* loop 每帧赋值，Pet.draw 用 */
 
 function drawCompass(x, y, w, h) {
@@ -286,36 +344,60 @@ function drawCompass(x, y, w, h) {
   var cy = y + h / 2 - 8;
   var r = Math.min(w, h) / 2 - 52;
 
-  ctx.textAlign = 'center';
-  ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
-  ctx.fillStyle = 'rgba(255,167,38,.8)';
-  ctx.fillText('轨迹', cx, y + 30);
+  /* 标题改为左上角对齐，与速度/功率保持统一轴线 */
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,167,38,.95)';
+  roundRect(x + 20, y + 15, 3, 14, 1.5);
+  ctx.fill();
 
-  /* 驾驶宠物：左下角。放在这里而不是末尾 —— 后面「没定位」那条分支会直接
-   * return，放末尾的话一没有 GPS 宠物就消失了。 */
+  ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = 'rgba(255,167,38,.92)';
+  ctx.fillText('轨迹', x + 29, y + 28);
 
-  ctx.strokeStyle = 'rgba(0,229,255,.32)';
+  /* 雷达径向淡蓝底 */
+  var rad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+  rad.addColorStop(0, 'rgba(0,229,255,.09)');
+  rad.addColorStop(0.7, 'rgba(0,229,255,.035)');
+  rad.addColorStop(1, 'rgba(0,229,255,0)');
+  ctx.fillStyle = rad;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+
+  /* 圆环 */
+  ctx.strokeStyle = 'rgba(0,229,255,.36)';
   ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(0,229,255,.22)';
   ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2); ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(0,229,255,.18)';
+  /* 外圈 24 个刻度 */
+  for (var tk = 0; tk < 24; tk++) {
+    var ta = tk * Math.PI / 12;
+    var tr1 = r - (tk % 6 === 0 ? 8 : 4), tr2 = r;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ta) * tr1, cy + Math.sin(ta) * tr1);
+    ctx.lineTo(cx + Math.cos(ta) * tr2, cy + Math.sin(ta) * tr2);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(0,229,255,.22)';
   ctx.beginPath();
   ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
   ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
   ctx.stroke();
 
-  ctx.font = '500 11px -apple-system, sans-serif';
-  ctx.fillStyle = 'rgba(120,190,215,.45)';
-  ctx.fillText('N', cx, cy - r + 15);
+  ctx.font = '600 11px -apple-system, sans-serif';
+  ctx.fillStyle = 'rgba(160,215,235,.65)';
+  ctx.textAlign = 'center';
+  /* N 移到圆环上方，避免被顶部航向箭头盖住 */
+  ctx.fillText('N', cx, cy - r - 7);
   ctx.fillText('S', cx, cy + r - 3);
   ctx.fillText('W', cx - r + 9, cy + 4);
   ctx.fillText('E', cx + r - 9, cy + 4);
 
-  /* ---- 轨迹：经纬度投影成米，整条路线自动缩放居中，北向上 ---- */
+  /* ---- 轨迹：逻辑不变 ---- */
   var first = gpsFirst, last = gpsLast;
   if (!last) {
-    /* 没定位要分两种：真没权限才提示去授权，有权限只是还没定上位就只说等待 */
     ctx.textAlign = 'center';
     ctx.font = '500 15px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.fillStyle = 'rgba(255,167,38,.85)';
@@ -324,7 +406,6 @@ function drawCompass(x, y, w, h) {
     return;
   }
 
-  /* 以第一个点为基准投影。基准永不变，所以轨迹本身不会滑动 */
   var mLat = 110540, mLon = 111320 * Math.cos(first.lat * Math.PI / 180);
   var step = Math.max(1, Math.floor(samples.length / 300));
   var pts = [];
@@ -341,22 +422,18 @@ function drawCompass(x, y, w, h) {
   for (var i = 0; i < samples.length; i += step) addPt(samples[i]);
   addPt(last);
 
-  /* 中心 + 比例尺：整条轨迹包进半径 0.92r 的圆里（按外接对角线算） */
   var cE = (minE + maxE) / 2, cN = (minN + maxN) / 2;
   var halfE = (maxE - minE) / 2, halfN = (maxN - minN) / 2;
   var far = Math.max(Math.sqrt(halfE * halfE + halfN * halfN), 60);
   var target = (r * 0.92) / far;
   if (mapScale === 0) { mapScale = target; mapCx = cE; mapCy = cN; }
   else {
-    /* 中心/比例尺只慢慢跟，新点进来不会引起跳变 */
     mapScale += (target - mapScale) * 0.08;
     mapCx += (cE - mapCx) * 0.08;
     mapCy += (cN - mapCy) * 0.08;
   }
 
   if (pts.length >= 4) {
-    /* 尾迹渐隐：整条路径按“新→旧”分 16 段，新的亮且粗，旧的淡但仍可见。
-     * 不逐段 stroke（300 段 × 30fps 在车机 WebView 上偏贵），16 次刚好。 */
     var nPt = pts.length / 2;
     var GROUPS = 16;
     ctx.lineJoin = 'round';
@@ -365,29 +442,26 @@ function drawCompass(x, y, w, h) {
       var i0 = Math.floor(nPt * g / GROUPS);
       var i1 = Math.min(nPt - 1, Math.floor(nPt * (g + 1) / GROUPS));
       if (i1 <= i0) continue;
-      var t = (g + 1) / GROUPS;                      /* 0→1，1 是最新 */
+      var t = (g + 1) / GROUPS;
       ctx.beginPath();
       for (var k = i0; k <= i1; k++) {
         var px = cx + (pts[k * 2] - mapCx) * mapScale;
         var py = cy - (pts[k * 2 + 1] - mapCy) * mapScale;
         if (k === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
-      /* 旧的部分 alpha 0.22 / 线宽 1.3，新的 alpha 0.92 / 线宽 2.8 */
       ctx.strokeStyle = 'rgba(255,167,38,' + (0.22 + 0.70 * Math.pow(t, 0.8)).toFixed(3) + ')';
       ctx.lineWidth = 1.3 + 1.5 * t;
       ctx.stroke();
     }
   }
 
-  /* 当前位置：跟着地图走，位置再平滑一层 */
   var tX = cx + ((last.lon - first.lon) * mLon - mapCx) * mapScale;
   var tY = cy - ((last.lat - first.lat) * mLat - mapCy) * mapScale;
   if (dotX === null) { dotX = tX; dotY = tY; }
   else { dotX += (tX - dotX) * 0.2; dotY += (tY - dotY) * 0.2; }
   var curX = dotX, curY = dotY;
 
-
-  /* 当前航向：地图上的导航箭头，跟着航向转 */
+  /* 当前航向箭头：外圈增强 */
   var brg = last.bearing;
   ctx.textAlign = 'center';
   if (brg != null && isFinite(brg)) {
@@ -406,24 +480,26 @@ function drawCompass(x, y, w, h) {
     ctx.lineTo(0, 3.8);
     ctx.lineTo(-7, 7.5);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(0,229,255,.95)';
+    ctx.fillStyle = 'rgba(0,229,255,.98)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(4,10,18,.85)';
+    ctx.strokeStyle = 'rgba(4,10,18,.9)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
-    ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
-    ctx.fillStyle = 'rgba(255,167,38,.85)';
-    ctx.fillText(bearingText(brg), cx, cy + r + 38);
+
+    /* 方位角与右下海拔统一底部基线 */
+    ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.fillStyle = 'rgba(255,167,38,.92)';
+    ctx.fillText(bearingText(brg), cx, y + h - 16);
   } else {
-    ctx.font = '400 12px -apple-system, sans-serif';
-    ctx.fillStyle = 'rgba(120,190,215,.3)';
-    ctx.fillText('无方向数据', cx, cy + r + 24);
+    ctx.font = '500 14px -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(160,215,235,.45)';
+    ctx.fillText('无方向数据', cx, y + h - 16);
   }
 
-  /* 海拔：放卡片右下角 */
+  /* 海拔：右下角 */
   ctx.textAlign = 'right';
-  ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.font = '500 17px -apple-system, "Noto Sans CJK SC", sans-serif';
   drawSegs([['海拔 ', 0], [(alt ? Math.round(alt) : '--'), 1], [' m', 0]],
            x + w - 20, y + h - 16, 'right');
 }
@@ -431,6 +507,14 @@ function drawCompass(x, y, w, h) {
 function drawInfo() {
   var y = BOT_Y - INFO_H;
   card(PAD, y, W - PAD * 2, INFO_H);
+
+  /* 中间区域两侧加极淡竖分隔线 */
+  ctx.strokeStyle = 'rgba(255,255,255,.10)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 145, y + 13); ctx.lineTo(W / 2 - 145, y + INFO_H - 13);
+  ctx.moveTo(W / 2 + 145, y + 13); ctx.lineTo(W / 2 + 145, y + INFO_H - 13);
+  ctx.stroke();
 
   var mins = Math.floor(drivingSec / 60);
   var dur;
@@ -445,29 +529,25 @@ function drawInfo() {
   drawSegs([['本次行车 ', 0], [dur, 1], ['，累计 ', 0], [trip.toFixed(1), 1], [' km', 0]],
            PAD + 20, y + 29, 'left');
 
-  /* 中：启动/重建阶段显示初始化进度，完成后回到车内/室外温度 */
+  /* 中：启动进度 / 按键提示 / 温度 */
   ctx.textAlign = 'center';
   if (bootText && bootText !== 'done') {
     var failed = bootText.indexOf('fail:') === 0;
     var label = failed ? '失败：' + bootText.substring(5)
                        : (BOOT_LABEL[bootText] || bootText) + '…';
-    /* 进度用电流色（绿），失败用红。信息栏原本是灰白配色、故意不抢眼，
-       但启动进度是临时的、需要被看到，所以单独用亮色 */
     ctx.textAlign = 'center';
     ctx.fillStyle = failed ? 'rgba(255,90,90,.95)' : 'rgba(0,255,168,.95)';
     ctx.fillText(label, W / 2, y + 29);
   } else if (skText && Date.now() < skUntil) {
-    /* 方向盘按键调试：临时盖住温度，4 秒后自动恢复 */
     ctx.fillStyle = 'rgba(0,255,168,.95)';
     ctx.fillText(skText, W / 2, y + 29);
   } else {
-    /* Math.round(-0.4) 会得到 -0，直接拼字符串会显示成 "-0°"，|| 0 转回 0 */
     drawSegs([['车内 ', 0], [(inTemp != null ? (Math.round(inTemp) || 0) + '°' : '--'), 1],
               ['　室外 ', 0], [(outTemp != null ? (Math.round(outTemp) || 0) + '°' : '--'), 1]],
              W / 2, y + 29, 'center');
   }
 
-  /* 右：四轮胎压（kPa，250 是推荐值）。<200 或 >300 红，230~270 之外琥珀 */
+  /* 右：四轮胎压 */
   var parts = [];
   var bad = false, warn = false;
   for (var i = 0; i < 4; i++) {
@@ -479,8 +559,8 @@ function drawInfo() {
   }
   ctx.textAlign = 'right';
   if (bad || warn) {
-    /* 异常时整行变色，状态优先于层次 */
-    ctx.fillStyle = bad ? 'rgba(255,90,90,.9)' : 'rgba(251,191,36,.9)';
+    ctx.font = '600 18px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.fillStyle = bad ? 'rgba(255,90,90,.95)' : 'rgba(251,191,36,.95)';
     ctx.fillText('胎压 ' + parts.join('/') + ' kPa', W - PAD - 20, y + 29);
   } else {
     var tsegs = [['胎压 ', 0]];
@@ -493,7 +573,6 @@ function drawInfo() {
   }
 }
 
-
 /* ---- 快捷卡片：和速度/电流/轨迹一样直接画在 canvas 里 ----
    坐标就是 1280×660 设计坐标，跟着 fitCanvas 一起缩放，不用管 z-index / pointer-events；
    宠物在 draw() 末尾画，天然盖在卡片之上。 */
@@ -502,6 +581,24 @@ var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
 var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
 var wiperSwSts = 0;     /* WINDOW_FRONT_WIPER_SW_STS 雨刮开关位置：0=OFF/单次 1=INT 2=LO 3=HI */
+
+/* 快捷卡片统一配色 */
+var CARD_BG        = '#eef2f7';
+var CARD_BORDER    = 'rgba(255,255,255,.85)';
+var TAB_ON_BG      = '#143a70';
+var TAB_OFF_TXT    = '#64748b';
+var TITLE_COLOR    = '#475569';
+var TITLE_DIS      = '#94a3b8';
+var BTN_BG         = '#ffffff';
+var BTN_BORDER     = '#cfd8e3';
+var BTN_TXT        = '#1e293b';
+var BTN_DIS_BG     = 'rgba(255,255,255,.55)';
+var BTN_DIS_BORDER = '#dbe3ec';
+var BTN_DIS_TXT    = '#94a3b8';
+var ACCENT         = '#1d4ed8';
+var ACCENT_SOFT_BG = '#dbeafe';
+var ACCENT_SOFT_BD = '#93c5fd';
+var SW_OFF_BG      = '#cbd5e1';
 
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
@@ -524,44 +621,52 @@ function lightIdx() {
 
 /* 多选一组：标题 + n 个按钮，from 是 opt 起始下标（车窗的 opt[0] 是开关，跳过） */
 function drawCardSeg(title, key, x, y, w, n, from, onIdx) {
-  ctx.font = '500 14px -apple-system, "Noto Sans CJK SC", sans-serif';
-  ctx.fillStyle = '#8a94a0';
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = TITLE_COLOR;
   ctx.textAlign = 'left';
   ctx.fillText(title, x, y + 12);
 
-  var by = y + 22, gap = 6;
+  var by = y + 22, gap = 6, bh = 42;
   var bw = (w - gap * (n - 1)) / n;
   for (var i = 0; i < n; i++) {
     var bx = x + i * (bw + gap), idx = from + i;
     var on = (idx === onIdx);
-    ctx.fillStyle = on ? '#1a1d21' : '#e8ecf1';
-    roundRect(bx, by, bw, 42, 12);
+    roundRect(bx, by, bw, bh, 12);
+    ctx.fillStyle = on ? ACCENT : BTN_BG;
     ctx.fill();
-    ctx.fillStyle = on ? '#ffffff' : '#1a1d21';
-    ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.strokeStyle = on ? ACCENT : BTN_BORDER;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = on ? '#ffffff' : BTN_TXT;
+    ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(ACT.reg[key].opt[idx], bx + bw / 2, by + 27);
-    cardHit.push({ x: bx, y: by, w: bw, h: 42, key: key, idx: idx });
+    cardHit.push({ x: bx, y: by, w: bw, h: bh, key: key, idx: idx });
   }
   ctx.textAlign = 'left';
-  return by + 42;
+  return by + bh;
 }
 
 /* 开关行：整行可点，右侧滑动指示器 */
 function drawCardSwitch(title, key, idx, x, y, w, on) {
-  ctx.fillStyle = '#e8ecf1';
   roundRect(x, y, w, 42, 12);
+  ctx.fillStyle = BTN_BG;
   ctx.fill();
+  ctx.strokeStyle = BTN_BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
-  ctx.fillStyle = '#1a1d21';
+  ctx.fillStyle = BTN_TXT;
   ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(title, x + 14, y + 27);
 
   var swW = 46, swH = 26, swX = x + w - 14 - swW, swY = y + 8;
-  ctx.fillStyle = on ? '#1a1d21' : '#c7ced6';
   roundRect(swX, swY, swW, swH, 13);
+  ctx.fillStyle = on ? ACCENT : SW_OFF_BG;
   ctx.fill();
+
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(on ? swX + swW - 13 : swX + 13, swY + swH / 2, 11, 0, Math.PI * 2);
@@ -576,13 +681,18 @@ function drawCard() {
 
   /* 面板：带阴影的亮色圆角块 */
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.35)';
+  ctx.shadowColor = 'rgba(15,23,42,.28)';
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 5;
-  ctx.fillStyle = '#f7f9fb';
+  ctx.fillStyle = CARD_BG;
   roundRect(QC_X, QC_Y, QC_W, QC_H, 18);
   ctx.fill();
   ctx.restore();
+
+  roundRect(QC_X, QC_Y, QC_W, QC_H, 18);
+  ctx.strokeStyle = CARD_BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
   var x = QC_X + CARD_PAD, w = QC_W - CARD_PAD * 2;
   var tabH = 44;
@@ -606,7 +716,7 @@ function drawCardTab(bx, by, bw, bh) {
     var tx = bx + i * half;
     var on = (i === cur);
     if (on) {
-      ctx.fillStyle = '#1e3a5f';
+      ctx.fillStyle = TAB_ON_BG;
       ctx.beginPath();
       if (i === 0) {
         ctx.moveTo(tx, by + r);
@@ -622,7 +732,7 @@ function drawCardTab(bx, by, bw, bh) {
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = on ? '#ffffff' : '#8a94a0';
+    ctx.fillStyle = on ? '#ffffff' : TAB_OFF_TXT;
     ctx.font = (on ? '600 ' : '500 ') + '17px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(labels[i], tx + half / 2, by + bh / 2 + 6);
@@ -630,7 +740,7 @@ function drawCardTab(bx, by, bw, bh) {
   }
   ctx.textAlign = 'left';
 
-  ctx.strokeStyle = 'rgba(26,29,33,.10)';
+  ctx.strokeStyle = 'rgba(15,23,42,.12)';
   ctx.lineWidth = 1;
   /* 中间竖线 */
   ctx.beginPath();
@@ -653,62 +763,185 @@ function drawCardSet(x, y, w) {
   drawCardSwitch('无线充电', 'wirelesscharging', 0, x, y, w, swCharge);
 }
 
-/* 空调 tab：AUTO/AC/OFF、循环、风向、温度、风量 */
+/* 空调 tab：开关/AUTO/AC、循环、风向、温度、风量 */
 function drawCardClimate(x, y, w) {
-  y = drawAcSeg('空调模式', ['AUTO', 'AC', 'OFF'], ['auto', 'ac', 'off'], acMode, 'ac-mode', x, y, w) + 10;
-  y = drawAcSeg('循环', ['内循环', '外循环', '自动'], ['inner', 'outer', 'auto'], acCycle, 'ac-cycle', x, y, w) + 10;
-  y = drawAcSeg('吹风方向', ['吹脸', '吹脚', '吹窗'], ['face', 'foot', 'window'], acDir, 'ac-dir', x, y, w) + 10;
-  y = drawAcStepper('温度', 'ac-temp', x, y, w) + 10;
-  drawAcStepper('风量', 'ac-fan', x, y, w);
+  var acOff = !acPower;
+  y = drawAcModeRow('空调模式', x, y, w) + 11;
+  y = drawAcSeg('循环', ['内循环', '自动', '外循环'], ['inner', 'auto', 'outer'], acCycle, 'ac-cycle', x, y, w, true, acOff) + 11;
+  y = drawAcSeg('吹风方向', ['吹脸', '吹脚', '吹窗'], ['face', 'foot', 'window'], acDir, 'ac-dir', x, y, w, true, acOff) + 11;
+  y = drawAcStepper('温度', 'ac-temp', x, y, w, climateTemp + '°C', acOff) + 11;
+  drawAcStepper('风量', 'ac-fan', x, y, w, climateFan + ' 档', acOff);
 }
 
-function drawAcSeg(title, labels, vals, cur, key, x, y, w) {
-  ctx.font = '500 14px -apple-system, "Noto Sans CJK SC", sans-serif';
-  ctx.fillStyle = '#8a94a0';
+/* 空调第一行：电源开关 SVG 图标 + AUTO + AC */
+function drawAcModeRow(title, x, y, w) {
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = TITLE_COLOR;
   ctx.textAlign = 'left';
   ctx.fillText(title, x, y + 12);
 
-  var by = y + 18, gap = 6;
+  var by = y + 20, gap = 6, bh = 40;
+  var swW = 48;
+  var segW = (w - swW - gap * 2) / 2;
+
+  /* 1. 电源开关按钮（SVG 电源图标） */
+  var pOn = !!acPower;
+  roundRect(x, by, swW, bh, 12);
+  ctx.fillStyle = pOn ? ACCENT : BTN_BG;
+  ctx.fill();
+  ctx.strokeStyle = pOn ? ACCENT : BTN_BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  var icx = x + swW / 2, icy = by + bh / 2 + 1, ir = 7.5;
+  ctx.strokeStyle = pOn ? '#ffffff' : '#64748b';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(icx, icy, ir, -Math.PI / 2 + 0.65, Math.PI * 1.5 - 0.65);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(icx, icy - ir - 3.2);
+  ctx.lineTo(icx, icy - 1.5);
+  ctx.stroke();
+  cardHit.push({ x: x, y: by, w: swW, h: bh, key: 'ac-power', idx: 0 });
+
+  /* 2. AUTO 按钮 */
+  var ax = x + swW + gap;
+  var aOn = pOn && acAuto;
+  roundRect(ax, by, segW, bh, 12);
+  ctx.fillStyle = aOn ? ACCENT : (pOn ? BTN_BG : BTN_DIS_BG);
+  ctx.fill();
+  ctx.strokeStyle = aOn ? ACCENT : (pOn ? BTN_BORDER : BTN_DIS_BORDER);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = aOn ? '#ffffff' : (pOn ? BTN_TXT : BTN_DIS_TXT);
+  ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AUTO', ax + segW / 2, by + 26);
+  cardHit.push({ x: ax, y: by, w: segW, h: bh, key: 'ac-auto', idx: 1 });
+
+  /* 3. AC 按钮 */
+  var cx2 = ax + segW + gap;
+  var cOn = pOn && !acAuto && acAc;
+  roundRect(cx2, by, segW, bh, 12);
+  ctx.fillStyle = cOn ? ACCENT : (pOn ? BTN_BG : BTN_DIS_BG);
+  ctx.fill();
+  ctx.strokeStyle = cOn ? ACCENT : (pOn ? BTN_BORDER : BTN_DIS_BORDER);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = cOn ? '#ffffff' : (pOn ? BTN_TXT : BTN_DIS_TXT);
+  ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AC', cx2 + segW / 2, by + 26);
+  cardHit.push({ x: cx2, y: by, w: segW, h: bh, key: 'ac-ac', idx: 2 });
+
+  ctx.textAlign = 'left';
+  return by + bh;
+}
+
+function syncAcMode() {
+  if (!acPower) acMode = 'off';
+  else if (acAuto) acMode = 'auto';
+  else acMode = acAc ? 'ac' : 'acoff';
+}
+
+function drawPowerIcon(cx, cy, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  /* 圆弧：顶部开口约 60°（30° 到 330°） */
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, Math.PI / 6, Math.PI * 11 / 6);
+  ctx.stroke();
+  /* 竖线：从圆心穿出到圆上方 */
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 2);
+  ctx.lineTo(cx, cy - 8);
+  ctx.stroke();
+}
+
+function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled) {
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = disabled ? TITLE_DIS : TITLE_COLOR;
+  ctx.textAlign = 'left';
+  ctx.fillText(title, x, y + 12);
+
+  var by = y + 20, gap = 6, bh = 40;
   var n = labels.length;
   var bw = (w - gap * (n - 1)) / n;
   for (var i = 0; i < n; i++) {
     var bx = x + i * (bw + gap);
     var on = (vals[i] === cur);
-    ctx.fillStyle = on ? '#1a1d21' : '#e8ecf1';
-    roundRect(bx, by, bw, 38, 12);
+    var fill, stroke, txt;
+    if (soft) {
+      if (disabled) {
+        fill = on ? '#dde5ef' : BTN_DIS_BG;
+        stroke = on ? '#cbd5e1' : BTN_DIS_BORDER;
+        txt = on ? '#64748b' : BTN_DIS_TXT;
+      } else {
+        fill = on ? ACCENT_SOFT_BG : BTN_BG;
+        stroke = on ? ACCENT_SOFT_BD : BTN_BORDER;
+        txt = on ? ACCENT : BTN_TXT;
+      }
+    } else {
+      fill = on ? ACCENT : BTN_BG;
+      stroke = on ? ACCENT : BTN_BORDER;
+      txt = on ? '#ffffff' : BTN_TXT;
+    }
+
+    roundRect(bx, by, bw, bh, 12);
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.fillStyle = on ? '#ffffff' : '#1a1d21';
-    ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(labels[i], bx + bw / 2, by + 25);
-    cardHit.push({ x: bx, y: by, w: bw, h: 38, key: key, idx: i, val: vals[i] });
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (labels[i] === '__power__') {
+      drawPowerIcon(bx + bw / 2, by + bh / 2, txt);
+    } else {
+      ctx.fillStyle = txt;
+      ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(labels[i], bx + bw / 2, by + 26);
+    }
+    cardHit.push({ x: bx, y: by, w: bw, h: bh, key: key, idx: i, val: vals[i] });
   }
   ctx.textAlign = 'left';
-  return by + 38;
+  return by + bh;
 }
 
-function drawAcStepper(title, key, x, y, w) {
-  ctx.font = '500 14px -apple-system, "Noto Sans CJK SC", sans-serif';
-  ctx.fillStyle = '#8a94a0';
+function drawAcStepper(title, key, x, y, w, valText, disabled) {
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = disabled ? TITLE_DIS : TITLE_COLOR;
   ctx.textAlign = 'left';
   ctx.fillText(title, x, y + 12);
 
-  var by = y + 18, gap = 8;
-  var bw = (w - gap) / 2;
+  var by = y + 20, bh = 40, bw = 56;
   var labels = ['−', '+'];
   for (var i = 0; i < 2; i++) {
-    var bx = x + i * (bw + gap);
-    ctx.fillStyle = '#e8ecf1';
-    roundRect(bx, by, bw, 38, 12);
+    var bx = i === 0 ? x : (x + w - bw);
+    roundRect(bx, by, bw, bh, 12);
+    ctx.fillStyle = disabled ? BTN_DIS_BG : BTN_BG;
     ctx.fill();
-    ctx.fillStyle = '#1a1d21';
-    ctx.font = '600 20px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.strokeStyle = disabled ? BTN_DIS_BORDER : BTN_BORDER;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = disabled ? BTN_DIS_TXT : ACCENT;
+    ctx.font = '700 20px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(labels[i], bx + bw / 2, by + 26);
-    cardHit.push({ x: bx, y: by, w: bw, h: 38, key: key, idx: i });
+    ctx.fillText(labels[i], bx + bw / 2, by + 27);
+    cardHit.push({ x: bx, y: by, w: bw, h: bh, key: key, idx: i });
   }
+
+  /* 中间显示当前温度/风量值 */
+  ctx.fillStyle = disabled ? '#64748b' : '#0f172a';
+  ctx.font = '700 19px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(valText, x + w / 2, by + 26);
   ctx.textAlign = 'left';
-  return by + 38;
+  return by + bh;
 }
 
 function cardHitTest(p) {
@@ -793,6 +1026,9 @@ var CLIMATE_TIMEOUT = 15000;  /* 空调模式超时（毫秒），默认 15 秒�
 var centerKeyMode = 'climate';  /* 右侧摇杆中键：music=仅音乐 / climate=长按空调（用户配置项） */
 var cardTab = 'set';           /* 左侧面板 tab：set=设置 / climate=空调 */
 var acMode = 'off';            /* 空调模式：auto / ac / off */
+var acPower = false;           /* 空调总开关：false=OFF / true=ON */
+var acAuto = false;            /* 自动模式：ON+AUTO */
+var acAc = false;              /* AC 开关：ON+AC / ON+AC off */
 var acCycle = 'inner';         /* 循环：inner=内循环 / outer=外循环 */
 var acDir = 'face';            /* 风向：face=吹脸 / foot=吹脚 / window=吹窗 */
 
@@ -844,7 +1080,14 @@ window.onSteerKey = function (code, flags, down) {
       if (code === 514) {
         /* 短按中键：开关 AC */
         acOn = !acOn;
-        runCmd(acOn ? '打开AC' : '关闭AC');
+        if (acOn) {
+          acPower = true; acAuto = false; acAc = true;
+          runCmd('打开AC');
+        } else {
+          acAc = false;
+          runCmd('关闭AC');
+        }
+        syncAcMode();
         if (typeof VOICE !== 'undefined') VOICE.say(acOn ? '已打开AC' : '已关闭AC');
         skText = acOn ? 'AC 开' : 'AC 关';
       } else if (code === 512) {
@@ -1027,6 +1270,7 @@ EVT.hold = function (e) {
     if (kind === 'mode') {
       if (val === 'auto') runCmd('空调自动');
       else if (val === 'ac') runCmd('打开AC');
+      else if (val === 'wind') runCmd('关闭AC');
       else runCmd('关闭空调');
     } else if (kind === 'cycle') {
       runCmd(val === 'inner' ? '内循环' : (val === 'outer' ? '外循环' : '自动循环'));
@@ -1042,9 +1286,43 @@ EVT.hold = function (e) {
     if (hit) {
       if (hit.key === 'tab') {
         cardTab = hit.idx === 1 ? 'climate' : 'set';
-      } else if (hit.key === 'ac-mode') {
-        acMode = hit.val;
-        acDo('mode', hit.val);
+      } else if (hit.key === 'ac-power') {
+        acPower = !acPower;
+        if (!acPower) {
+          runCmd('关闭空调');
+        } else {
+          if (acAuto) {
+            runCmd('空调自动');
+          } else {
+            acAc = true;
+            runCmd('打开AC');
+          }
+        }
+        syncAcMode();
+      } else if (hit.key === 'ac-auto') {
+        if (!acPower) {
+          acPower = true; acAuto = true; acAc = true;
+          runCmd('空调自动');
+        } else if (!acAuto) {
+          acAuto = true; acAc = true;
+          runCmd('空调自动');
+        } else {
+          acAuto = false; acAc = true;
+          runCmd('打开AC');
+        }
+        syncAcMode();
+      } else if (hit.key === 'ac-ac') {
+        if (!acPower) {
+          acPower = true; acAuto = false; acAc = true;
+          runCmd('打开AC');
+        } else if (acAuto) {
+          acAuto = false; acAc = true;
+          runCmd('打开AC');
+        } else {
+          acAc = !acAc;
+          runCmd(acAc ? '打开AC' : '关闭AC');
+        }
+        syncAcMode();
       } else if (hit.key === 'ac-cycle') {
         acCycle = hit.val;
         acDo('cycle', hit.val);

@@ -552,6 +552,28 @@ SHIM = """
       }
     };
   }
+
+  /* 鼠标 → 触摸映射：PC 浏览器预览时把鼠标事件转成 touch 事件，让页面里的
+     touchstart/touchmove/touchend 能响应（车机上是真触摸，这里无条件映射，
+     真触摸环境没有鼠标，不影响）。不用 Touch/TouchEvent 构造（个别浏览器在
+     iframe 里构造会失败），直接派发普通 Event 再挂 touches 属性，页面里
+     pt(e) 只读 e.touches[0].clientX/Y。 */
+  function _fire(type, e, active) {
+    var t = active ? [{ clientX: e.clientX, clientY: e.clientY }] : [];
+    var ev = new Event(type, { bubbles: true, cancelable: true });
+    ev.touches = t;
+    ev.targetTouches = t;
+    ev.changedTouches = [{ clientX: e.clientX, clientY: e.clientY }];
+    try { e.target.dispatchEvent(ev); } catch (err) {}
+  }
+  var _dragging = false;
+  document.addEventListener('mousedown', function (e) {
+    _dragging = true;
+    console.log('[preview] mousedown→touchstart', e.clientX, e.clientY, e.target && e.target.tagName);
+    _fire('touchstart', e, true);
+  }, true);
+  document.addEventListener('mousemove', function (e) { if (_dragging) _fire('touchmove', e, true); }, true);
+  document.addEventListener('mouseup', function (e) { if (!_dragging) return; _dragging = false; _fire('touchend', e, false); }, true);
 })();
 </script>
 """
