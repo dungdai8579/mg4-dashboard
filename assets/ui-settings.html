@@ -41,6 +41,8 @@
   .rail{width:320px;flex:0 0 320px;background:var(--bg-rail);border-right:1px solid var(--border);
     display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
   .rail-h{padding:26px 26px 22px;font-size:23px;font-weight:600;color:var(--accent-t);letter-spacing:.5px}
+  .car-warn{margin:0 20px 14px;padding:11px 14px;border-radius:10px;font-size:14px;
+    color:var(--warn);background:rgba(163,95,0,.10);cursor:pointer;line-height:1.5;white-space:pre-line}
   .rail-h i{display:block;font-style:normal;font-size:14px;font-weight:400;
     color:var(--text4);letter-spacing:0;margin-top:4px}
   .tabs{-webkit-flex:1 1 auto;flex:1 1 auto;padding-top:6px}
@@ -338,6 +340,7 @@
 <div class="app">
   <div class="rail">
     <div class="rail-h">悬浮仪表盘<i id="ver">—</i></div>
+    <div class="car-warn" id="car-warn" style="display:none" onclick="switchTab('ext')"></div>
     <div class="tabs">
       <div class="tab on" data-pane="trips">
         <svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/>
@@ -1714,6 +1717,7 @@ function load() {
   renderHttp();
   renderAbout();
   loadTrips();
+  refreshCarCmd();
 
   setTimeout(loadPages, 30);
 }
@@ -1787,8 +1791,12 @@ window.onUpdate = function (text, bad) {
 };
 
 /* 车机控制组件（CarCmd）状态与安装 */
+/* 车机控制（carcmd）最低版本依赖：低于它就在左栏轻提示，引导去「扩展」更新 */
+var CARCMD_MIN_VERSION = '1.0.5';
+
 function refreshCarCmd() {
   var v = document.getElementById('cc-ver');
+  var warn = document.getElementById('car-warn');
   if (!window.dash || !dash.carcmdStatus) { v.textContent = '预览环境不支持'; return; }
   try {
     var s = JSON.parse(dash.carcmdStatus());
@@ -1801,6 +1809,13 @@ function refreshCarCmd() {
     } else {
       v.textContent = '已安装 v' + s.version + '（未运行）';
       v.style.color = 'var(--warn)';
+    }
+    /* 版本依赖轻提示：未安装或低于最低版本就在左栏显示，点击去「扩展」 */
+    var need = !s.installed || (s.version || '0') < CARCMD_MIN_VERSION;
+    if (warn) {
+      warn.style.display = need ? '' : 'none';
+      if (need) warn.textContent = '车机控制需 ≥ ' + CARCMD_MIN_VERSION
+        + (s.installed ? '（当前 v' + s.version + '）' : '（未安装）') + '\n点击去更新';
     }
   } catch (e) {
     v.textContent = '检测失败'; v.style.color = 'var(--warn)';
