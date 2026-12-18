@@ -126,8 +126,8 @@ var BOOT_LABEL = {
 var SERIES = [
   { key: 'speed',   name: '速度', min: 0,   max: 150, unit: 'km/h', c: '0,229,255', dec: 0,
     refs: [60, 120] },
-  { key: 'current', name: '电流', min: -60, max: 160, unit: 'A',    c: '0,255,168', dec: 1,
-    refs: [0, 100], zero: 0 }
+  { key: 'current', name: '功率', min: -20, max: 30, unit: 'kW',    c: '0,255,168', dec: 1,
+    refs: [0, 25], zero: 0 }
 ];
 
 /* canvas 2d 在 Chrome 83 没有 roundRect，手画 */
@@ -180,10 +180,16 @@ function drawSeries(s, x, y, w, h) {
   ctx.fillText(s.name, x + 20, y + 28);
 
   var cv = s.key === 'speed' ? speed : current;
+  /* 功率大字：电压×电流现算，|值|<1kW 两位小数否则一位 */
   ctx.textAlign = 'right';
   ctx.font = '700 28px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = 'rgba(' + s.c + ',.95)';
-  ctx.fillText(cv.toFixed(s.dec) + ' ' + s.unit, x + w - 20, y + 42);
+  if (s.key === 'current') {
+    var kw = current * voltage / 1000;
+    ctx.fillText((Math.abs(kw) < 1 ? kw.toFixed(2) : kw.toFixed(1)) + ' kW', x + w - 20, y + 42);
+  } else {
+    ctx.fillText(cv.toFixed(s.dec) + ' ' + s.unit, x + w - 20, y + 42);
+  }
 
   /* 速度卡片右下角直接显示档位值。GEAR 是顺序编码：P=2 R=3 N=4 D=5（这台车机实测） */
   if (s.key === 'speed') {
@@ -197,10 +203,11 @@ function drawSeries(s, x, y, w, h) {
     drawSegs([[g, 1]], x + w - 20, y + h - 14, 'right');
   }
 
-  /* 电流卡片右下角显示电压 */
+  /* 功率卡片右下角：电压 + 电流（功率大字在右上角，JS 现算） */
   if (s.key === 'current') {
     ctx.font = '500 18px -apple-system, "Noto Sans CJK SC", sans-serif';
-    drawSegs([['电压 ', 0], [(voltage ? voltage.toFixed(1) : '--'), 1], ['V', 0]],
+    drawSegs([['电压 ', 0], [(voltage ? voltage.toFixed(1) : '--'), 1], [' V，', 0],
+              ['电流 ', 0], [(current ? Math.abs(current).toFixed(1) : '--'), 1], [' A', 0]],
              x + w - 20, y + h - 14, 'right');
   }
 
@@ -229,7 +236,8 @@ function drawSeries(s, x, y, w, h) {
   var started = false;
   for (var i = 0; i < n; i += step) {
     var sm = samples[i];
-    var v = sm[s.key];
+    /* 功率卡：采样里存的是电流 A，由同点的电压现算 kW（数据源不动 Java） */
+    var v = (s.key === 'current') ? sm.current * (sm.volt || 0) / 1000 : sm[s.key];
     if (v == null || !isFinite(v)) { started = false; continue; }
     var px = inX + (i / span) * inW;
     var t = (v - s.min) / (s.max - s.min);
@@ -758,6 +766,7 @@ window.onData = function (d) {
     var sm = {
       speed: spd,
       current: current,
+      volt: voltage,                     /* 功率曲线用：每点带电压，kW = A×V/1000 */
       lat: (d.lat == null || !isFinite(d.lat)) ? null : d.lat,
       lon: (d.lon == null || !isFinite(d.lon)) ? null : d.lon,
       bearing: (d.bearing == null || !isFinite(d.bearing)) ? null : d.bearing

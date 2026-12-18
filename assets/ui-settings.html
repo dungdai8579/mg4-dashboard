@@ -366,9 +366,9 @@
             <canvas class="chart" id="ch-spd"></canvas>
           </div>
           <div class="box">
-            <div class="box-h"><div class="box-t">电流<span class="tag">A</span></div>
-              <div class="peak" id="pk-cur">—</div></div>
-            <canvas class="chart" id="ch-cur"></canvas>
+            <div class="box-h"><div class="box-t">功率<span class="tag">kW</span></div>
+              <div class="peak" id="pk-pwr">—</div></div>
+            <canvas class="chart" id="ch-pwr"></canvas>
           </div>
         </div>
       </div>
@@ -1399,17 +1399,19 @@ function showDayDetail(day) {
 
 function drawCharts(pts) {
   drawChart('ch-spd', pts, 1, '#00e5ff', 1, 20, 60, true);   /* 速度不可能为负 */
-  drawChart('ch-cur', pts, 2, '#66d9a0', 1, 50, 100, false); /* 电流有回收，允许负 */
+  /* 功率 kW = 电流(A,索引2) × 电压(V,索引6) / 1000，点里本来就有这两个字段，不动 Java */
+  var pf = function (p) { return (p[2] || 0) * (p[6] || 0) / 1000; };
+  drawChart('ch-pwr', pts, -1, '#ffd166', 1, 5, 20, false, pf);
   setPeak('pk-spd', pts, 1, 1, 'km/h');
-  setPeak('pk-cur', pts, 2, 1, 'A');
+  setPeak('pk-pwr', pts, -1, 1, 'kW', pf);
 }
 
 /* 卡片标题右侧的「最高 xxx」 */
-function setPeak(id, pts, idx, scale, unit) {
+function setPeak(id, pts, idx, scale, unit, getter) {
   var box = document.getElementById(id);
   var mx = -Infinity;
   for (var i = 0; i < pts.length; i++) {
-    var v = pts[i][idx] * scale;
+    var v = getter ? getter(pts[i]) : pts[i][idx] * scale;
     if (idx === 3 && v < -1000) continue;
     if (v > mx) mx = v;
   }
@@ -1432,7 +1434,7 @@ function niceRange(lo, hi, step, minSpan) {
   return [Math.floor(lo / step) * step, Math.ceil(hi / step) * step];
 }
 
-function drawChart(id, pts, idx, color, scale, step, minSpan, noNeg) {
+function drawChart(id, pts, idx, color, scale, step, minSpan, noNeg, getter) {
   var cv = document.getElementById(id);
   var w = cv.clientWidth || 900, h = cv.clientHeight || 170;
   var dpr = window.devicePixelRatio || 1;
@@ -1451,8 +1453,7 @@ function drawChart(id, pts, idx, color, scale, step, minSpan, noNeg) {
 
   var lo = Infinity, hi = -Infinity;
   pts.forEach(function (p) {
-    var v = p[idx] * scale;
-    if (idx === 3 && v < -1000) return;      /* 无效海拔 */
+    var v = getter ? getter(p) : p[idx] * scale;
     if (v < lo) lo = v;
     if (v > hi) hi = v;
   });
@@ -1521,14 +1522,14 @@ function drawChart(id, pts, idx, color, scale, step, minSpan, noNeg) {
     ctx.beginPath();
     for (var kd = 0; kd < gp.length; kd++) {
       var i2 = gp[kd];
-      var v2 = pts[i2][idx] * scale;
+      var v2 = getter ? getter(pts[i2]) : pts[i2][idx] * scale;
       if (kd === 0) ctx.moveTo(x(i2), y(v2));
       else ctx.lineTo(x(i2), y(v2));
     }
     ctx.stroke();
     /* 单点段画个小圆，否则什么都没有 */
     if (gp.length === 1) {
-      var v3 = pts[gp[0]][idx] * scale;
+      var v3 = getter ? getter(pts[gp[0]]) : pts[gp[0]][idx] * scale;
       ctx.beginPath();
       ctx.arc(x(gp[0]), y(v3), 2.5, 0, Math.PI * 2);
       ctx.fillStyle = ctx.strokeStyle;
