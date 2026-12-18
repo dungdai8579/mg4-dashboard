@@ -161,6 +161,19 @@ public class Main extends Activity {
             }
         }
 
+        /** 系统是否夜间模式：设置页用它切 dark/light（WebView 的 prefers-color-scheme 在这车机上不可靠） */
+        @JavascriptInterface
+        public boolean isDark() {
+            try {
+                android.app.UiModeManager um = (android.app.UiModeManager)
+                        getSystemService(android.content.Context.UI_MODE_SERVICE);
+                return um != null
+                        && um.getNightMode() == android.app.UiModeManager.MODE_NIGHT_YES;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
         /** 环境 + 当前配置。故意不含页面列表（扫 U 盘会很慢），那部分走 pages()。 */
         @JavascriptInterface
         public String info() {
