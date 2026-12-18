@@ -190,14 +190,16 @@ function drawSeries(s, x, y, w, h) {
   var half = (h - topPad - botPad) * 0.38;
 
   /* 标题 + 左侧强调竖条 */
+  ctx.save();
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
   ctx.fillStyle = 'rgba(' + s.c + ',.95)';
-  roundRect(x + 20, y + 15, 3, 14, 1.5);
+  roundRect(x + 20, y + 15, 3, 17, 1.5);
   ctx.fill();
 
   ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = 'rgba(' + s.c + ',.82)';
-  ctx.fillText(s.name, x + 29, y + 28);
+  ctx.fillText(s.name, x + 29, y + 15);
 
   var cv = s.key === 'speed' ? speed : current;
   var valStr, unitStr;
@@ -210,16 +212,19 @@ function drawSeries(s, x, y, w, h) {
     unitStr = ' ' + s.unit;
   }
 
-  /* 右上角：大数字 + 小单位 */
+  /* 右上角：大数字 + 小单位；大字视觉顶边与标题齐平，单位与大字底对齐 */
   ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+
   ctx.font = '500 15px -apple-system, "Noto Sans CJK SC", sans-serif';
   var unitW = ctx.measureText(unitStr).width;
   ctx.fillStyle = 'rgba(' + s.c + ',.65)';
-  ctx.fillText(unitStr, x + w - 20, y + 42);
+  ctx.fillText(unitStr, x + w - 20, y + 23);   /* 与大字底对齐，整体上移 */
 
   ctx.font = '700 28px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = 'rgba(' + s.c + ',.98)';
-  ctx.fillText(valStr, x + w - 20 - unitW, y + 42);
+  ctx.fillText(valStr, x + w - 20 - unitW, y + 10);
+  ctx.restore();
 
   /* 底部页脚分隔线 */
   ctx.strokeStyle = 'rgba(255,255,255,.08)';
@@ -341,18 +346,21 @@ function drawCompass(x, y, w, h) {
   card(x, y, w, h);
 
   var cx = x + w / 2;
-  var cy = y + h / 2 - 8;
+  var cy = y + h / 2;
   var r = Math.min(w, h) / 2 - 52;
 
   /* 标题改为左上角对齐，与速度/功率保持统一轴线 */
+  ctx.save();
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
   ctx.fillStyle = 'rgba(255,167,38,.95)';
-  roundRect(x + 20, y + 15, 3, 14, 1.5);
+  roundRect(x + 20, y + 15, 3, 17, 1.5);
   ctx.fill();
 
   ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = 'rgba(255,167,38,.92)';
-  ctx.fillText('轨迹', x + 29, y + 28);
+  ctx.fillText('轨迹', x + 29, y + 15);
+  ctx.restore();
 
   /* 雷达径向淡蓝底 */
   var rad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
@@ -398,11 +406,14 @@ function drawCompass(x, y, w, h) {
   /* ---- 轨迹：逻辑不变 ---- */
   var first = gpsFirst, last = gpsLast;
   if (!last) {
+    ctx.save();
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     ctx.font = '500 15px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.fillStyle = 'rgba(255,167,38,.85)';
     ctx.fillText(gpsPerm === false ? '定位权限未授予 · 去设置页授权' : '等待 GPS 定位…',
                  cx, cy + r + 36);
+    ctx.restore();
     return;
   }
 
@@ -487,14 +498,22 @@ function drawCompass(x, y, w, h) {
     ctx.stroke();
     ctx.restore();
 
-    /* 方位角与右下海拔统一底部基线 */
+    /* 方位角：右上角，顶部与标题对齐 */
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
     ctx.font = '600 17px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.fillStyle = 'rgba(255,167,38,.92)';
-    ctx.fillText(bearingText(brg), cx, y + h - 16);
+    ctx.fillText(bearingText(brg), x + w - 20, y + 15);
+    ctx.restore();
   } else {
-    ctx.font = '500 14px -apple-system, sans-serif';
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.font = '500 15px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.fillStyle = 'rgba(160,215,235,.45)';
-    ctx.fillText('无方向数据', cx, y + h - 16);
+    ctx.fillText('无方向数据', x + w - 20, y + 15);
+    ctx.restore();
   }
 
   /* 海拔：右下角 */
