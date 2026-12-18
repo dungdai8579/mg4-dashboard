@@ -1,0 +1,172 @@
+# ov.dash HTTP 接口（8090）
+
+ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页「接口 › 服务(HTTP)」改；服务也可整体关闭）。
+同一 WiFi 的手机可直接访问（设置页有二维码）；页面自身的动作/配置已改走 `dash` 桥，不依赖此 HTTP。
+
+> 通用约定：支持 CORS（`Access-Control-Allow-Origin: *`）；参数一律走 query string，POST 用表单或 JSON。
+
+## 接口总览
+
+| 方法 | 路径 | 功能 |
+|---|---|---|
+| GET | `/` | 手机控制台页面（index.html） |
+| GET | `/keys.txt` | 字段分类表（控制台按它分组显示） |
+| GET | `/json` | 当前实时数据（全部车辆信号） |
+| GET | `/trips` | 行程记录分页 |
+| GET | `/trips/{id}` | 单段行程汇总 + 曲线采样 |
+| GET | `/stats` | 按日聚合统计 |
+| GET | `/act` | 无障碍通用动作（点文字/启动应用） |
+| GET | `/aidlset` | AIDL 直写设置（k/v） |
+| GET | `/config` | 读取运行配置 config.json |
+| GET | `/db` | 下载行程数据库 |
+| GET | `/health` | 运行健康状态 |
+| GET | `/carcmd` | CarCmd 车控组件状态 |
+| GET/POST | `/files/{op}` | 本地文件浏览/上传/下载/删除/建目录 |
+| POST | `/run` | 统一控制命令入口 |
+| POST | `/install` | 上传 APK 并交给内置 adb 安装 |
+
+## 各接口说明
+
+### GET `/`
+
+返回手机控制台 HTML。控制台自身通过下面这些接口取数，页面里都是相对路径。
+
+### GET `/keys.txt`
+
+返回 `assets/keys.txt`（字段 key 分组表），`text/plain`。
+
+### GET `/json`
+
+返回当前实时车辆数据 JSON（全部字段，约 500+）。
+
+| 参数 | 说明 |
+|---|---|
+| `keys` | 可选，逗号分隔的字段名列表，只返回这些字段 |
+
+### GET `/trips`
+
+行程记录分页列表。
+
+| 参数 | 说明 |
+|---|---|
+| `page` | 页码，从 1 开始（默认 1） |
+| `size` | 每页条数（默认 20） |
+
+返回 `{"total":n,"rows":[...]}`。
+
+### GET `/trips/{id}`
+
+单段行程详情 + 按步长采样的曲线点。
+
+| 参数 | 说明 |
+|---|---|
+| `step` | 采样步长（默认 5） |
+
+### GET `/stats`
+
+按日聚合的行程统计。
+
+| 参数 | 说明 |
+|---|---|
+| `days` | 统计最近多少天（默认 30） |
+
+### GET `/act`
+
+无障碍通用动作：按文字点击目标，找不到可先启动应用再点。
+
+| 参数 | 说明 |
+|---|---|
+| `t` | 目标文字（必填） |
+| `x` | 可选，先启动的包名/组件 |
+| `a` | 可选，动作（配合 `x`） |
+| `nav` | 可选，导航意图（找不到目标时先导航） |
+
+返回 `{"ok":true}`（结果以 onData 推送为准）。
+
+### GET `/aidlset`
+
+走 AIDL 直写，比点设置页 UI 快。
+
+| 参数 | 说明 |
+|---|---|
+| `k` | 设置项 key |
+| `v` | 设置值 |
+
+返回 `{"ok":true}`。
+
+### GET `/config`
+
+返回 `config.json` 原文。文件不存在时返回 `404 {}`。
+
+### GET `/db`
+
+下载行程数据库文件。
+
+### GET `/health`
+
+运行状态汇总：
+
+```json
+{"ok":true,"ts":...,"ver":"2.1.2","ip":"192.168.x.x","adb":true,"perm":true,"trip":true}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `adb` | adbd 是否可达（升级/装包依赖） |
+| `perm` | 无障碍/通知等权限是否就绪 |
+| `trip` | 行程库是否可用 |
+
+### GET `/carcmd`
+
+CarCmd 车控组件状态。
+
+```json
+{"installed":true,"version":"1.0.5","running":true}
+```
+
+### `/files/{op}`
+
+文件浏览：`op` 为 `list` / `get` / `put` / `mkdir` / `del`。
+
+| op | 方法 | 参数 | 说明 |
+|---|---|---|---|
+| `list` | GET | `path` | 列目录；传的是文件则返回其信息 |
+| `get` | GET | `path` | 下载文件 |
+| `put` | POST | `path`（目标目录）、`name`（文件名） | 上传文件，body 为文件内容 |
+| `mkdir` | POST | `path`、`name` | 新建目录 |
+| `del` | POST | `path` | 删除文件/目录 |
+
+### POST `/run`
+
+统一控制命令入口（页面快捷按钮已改走 `dash.run` 桥，此路由保留给手机控制台/curl 调试）。
+
+`Content-Type: application/x-www-form-urlencoded`
+
+| 参数 | 说明 |
+|---|---|
+| `cmd` | 控制指令文本（CarCmd 语义），优先走 carcmd |
+| `value` | 可选数值（如遮阳帘百分比） |
+| `k` / `v` | 回退：AIDL 直写（k=key, v=value） |
+| `t` / `x` / `a` / `nav` | 回退：无障碍动作（同 `/act`） |
+
+返回统一 JSON：
+
+```json
+{"ok":true,"via":"carcmd","reply":"好的","ms":365}
+```
+
+- `via`：执行通道（`carcmd` / `act` / `aidl`）
+- carcmd 不在/失败时自动回退 `act` / `aidl`
+
+### POST `/install`
+
+上传 APK 并交给内置 adb 安装（自升级用）。
+
+- body：APK 裸二进制，或 multipart
+- 大小上限 512MB
+- query `name`：可选文件名（默认 `upload.apk`，只收 `.apk`）
+
+## 不再走 HTTP 的（已迁到 dash 桥）
+
+- 用户配置 `/uiconfig`、`/uiconfig/set`：页面登记卡片 / 设置页读写，走 `dash.uiconfig / dash.uiconfigAll / dash.uiconfigSet`。
+- 快捷按钮 `/run`：屏幕页走 `dash.run(form)`；HTTP 上的 `/run` 仍保留（手机控制台/调试）。

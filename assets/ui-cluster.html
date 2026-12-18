@@ -532,6 +532,27 @@ body.strip #foot .ma{left:440px;right:392px;top:0;height:48px;line-height:48px;f
     lyricIdx = idx;
     mArtist.textContent = lyricL[idx] || '';
   }
+
+  /* ---- 用户配置：启动时登记可调项（走 dash 桥，不依赖 HTTP）；
+         设置页保存后车机回调 window.onConfig(values) 即时生效 ---- */
+  var UC_CARDS = [
+    { title: '外观', items: [
+      { key: 'showAmp', label: '显示电流条', type: 'switch', default: true },
+      { key: 'capText', label: '表盘标题', type: 'text', default: 'Trip1' }
+    ] }
+  ];
+  function applyCfg(v) {
+    if (!v) return;
+    var amp = document.getElementById('amp');
+    if (amp) amp.style.display = (v.showAmp === false) ? 'none' : '';
+    var cap = document.getElementById('cap');
+    if (cap) cap.textContent = (v.capText == null || v.capText === '') ? 'Trip1' : String(v.capText);
+  }
+  window.onConfig = applyCfg;
+  try {
+    var cfgRes = dash.uiconfig(JSON.stringify({ title: '仪表盘配置', cards: UC_CARDS }));
+    if (cfgRes) applyCfg(JSON.parse(cfgRes).values);
+  } catch (e) {}
 })();
 </script>
 </body></html>

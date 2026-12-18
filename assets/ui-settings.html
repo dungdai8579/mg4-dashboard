@@ -293,6 +293,18 @@
   .sheet-i{padding:17px 20px;font-size:19px;color:#1c2b36;border-radius:10px;cursor:pointer}
   .sheet-i:active{background:#eef6f9}
   .sheet-i.on{background:#e3f1f6;color:#0b5d6e;font-weight:600}
+
+  /* ---- 用户配置：页面自己登记的卡片 ---- */
+  .uc-head{display:-webkit-flex;display:flex;-webkit-align-items:baseline;align-items:baseline;
+    margin:22px 2px 12px}
+  .uc-head b{font-size:19px;font-weight:600;color:#0b5d6e}
+  .uc-head span{font-size:14px;color:#6b8291;margin-left:10px}
+  .uc-in{font-size:18px;padding:11px 14px;border-radius:9px;border:1px solid #c3d2dc;
+    background:#f7fafc;color:#1c2b36;font-family:inherit;min-width:240px;max-width:460px}
+  .uc-in:focus{outline:1px solid #0097ad}
+  .uc-range{width:60%;max-width:440px;vertical-align:middle;accent-color:#0097ad}
+  .uc-val{margin-left:14px;font-size:17px;color:#4e6a79}
+  .uc-bar{margin-top:22px}
 </style>
 </head>
 <body>
@@ -384,6 +396,7 @@
         <div class="subtab on" data-sub="display">全局显示</div>
         <div class="subtab" data-sub="input">按键及语音</div>
         <div class="subtab" data-sub="trip">行程记录</div>
+        <div class="subtab" data-sub="uiconfig">用户配置</div>
       </div>
 
       <!-- 全局显示：屏幕 + 交互（采样/触摸/媒体置顶） -->
@@ -481,6 +494,12 @@
           </div>
         </div>
       </div>
+      </div>
+
+      <!-- 用户配置：页面自己 POST 上来的卡片 -->
+      <div class="subpane" id="sub-uiconfig">
+        <div id="uc-list"></div>
+        <div class="uc-bar"><button class="btn" id="uc-save" disabled>保存并应用</button></div>
       </div>
 
     </div>
@@ -1689,6 +1708,7 @@ function switchSub(name) {
     ps[j].className = ps[j].id === 'sub-' + name ? 'subpane on' : 'subpane';
   }
   if (name === 'trip' && window.loadTrips) loadTrips();
+  if (name === 'uiconfig') ucLoad();
   if (name === 'input' && window.gvCheck) window.gvCheck();
 }
 for (var si = 0; si < subtabs.length; si++) {
@@ -1908,6 +1928,155 @@ document.getElementById('close').addEventListener('click', function () {
   bind('sk-left', LEFT, 'sk-left-note');
   bind('sk-right', RIGHT, 'sk-right-note');
 })();
+
+/* ---------- 用户配置：页面自己声明的卡片（走 dash 桥，不依赖 HTTP） ----------
+   页面侧（ui-main.html / ui-cluster.html）启动时一条：
+     dash.uiconfig(JSON.stringify({
+       title: '主屏自定义',
+       cards: [{ title: '外观', tag: '可选备注', items: [
+         {key:'opacity', label:'整体透明度', type:'range', min:20, max:100, default:85, unit:'%'},
+         {key:'showClock', label:'显示时钟', type:'switch', default:true},
+         {key:'fmt', label:'时间格式', type:'select', options:[['24','24 小时'],['12','12 小时']], default:'24'},
+         {key:'title', label:'标题文字', type:'text', default:'Hello'},
+         {key:'size', label:'字号', type:'number', min:10, max:60, default:20, unit:'px'}
+       ]}]
+     }));                                     // 返回 {"ok":true,"values":{...}}
+     window.onConfig = function (v) { apply(v); };   // 设置页保存后回调
+   item 的 type：range / number / text / switch / select。 */
+var ucPages = [], ucDirty = false;
+
+function ucLoad() {
+  try {
+    var j = JSON.parse(dash.uiconfigAll() || '{}');
+    ucPages = (j && j.pages) || [];
+    ucDirty = false;
+    ucRender();
+  } catch (e) {
+    ucPages = [];
+    ucDirty = false;
+    ucRender();
+    toast('读取用户配置失败', true);
+  }
+}
+
+function ucRender() {
+  var list = document.getElementById('uc-list');
+  document.getElementById('uc-save').disabled = !ucDirty;
+  list.innerHTML = '';
+  if (!ucPages.length) {
+    toast('还没有页面登记自定义配置');
+    return;
+  }
+  ucPages.forEach(function (p) { list.appendChild(ucPageBox(p)); });
+}
+
+function ucPageBox(p) {
+  var wrap = el('div', null);
+  var head = el('div', 'uc-head');
+  head.appendChild(el('b', null, p.title || p.page));
+  head.appendChild(el('span', null, p.page));
+  wrap.appendChild(head);
+  (p.cards || []).forEach(function (card) {
+    var box = el('div', 'box');
+    var bh = el('div', 'box-h');
+    var bt = el('div', 'box-t', card.title || '配置');
+    if (card.tag) bt.appendChild(el('span', 'tag', card.tag));
+    bh.appendChild(bt);
+    box.appendChild(bh);
+    (card.items || []).forEach(function (it) { box.appendChild(ucRow(p, it)); });
+    wrap.appendChild(box);
+  });
+  return wrap;
+}
+
+function ucRow(p, it) {
+  var row = el('div', 'row');
+  row.appendChild(el('div', 'k', it.label || it.key));
+  var v = el('div', 'v');
+  var cur = (p.values && p.values.hasOwnProperty(it.key)) ? p.values[it.key] : it['default'];
+  var type = it.type || 'text';
+  if (type === 'switch') {
+    v.appendChild(mkSwitch(!!cur, function (on) { ucSet(p, it, on); }));
+  } else if (type === 'select') {
+    var s = document.createElement('select');
+    (it.options || []).forEach(function (o) {
+      var op = document.createElement('option');
+      if (o && typeof o !== 'string' && o.length >= 2) {
+        op.value = o[0]; op.textContent = o[1];
+      } else {
+        op.value = o; op.textContent = o;
+      }
+      s.appendChild(op);
+    });
+    s.value = cur == null ? '' : String(cur);
+    s.onchange = function () { ucSet(p, it, s.value); };
+    v.appendChild(s);
+  } else if (type === 'range') {
+    var r = document.createElement('input');
+    r.type = 'range';
+    r.className = 'uc-range';
+    r.min = it.min != null ? it.min : 0;
+    r.max = it.max != null ? it.max : 100;
+    r.step = it.step != null ? it.step : 1;
+    r.value = cur != null ? cur : r.min;
+    var lab = el('span', 'uc-val', r.value + (it.unit || ''));
+    r.oninput = function () {
+      lab.textContent = r.value + (it.unit || '');
+      ucSet(p, it, r.value);
+    };
+    v.appendChild(r);
+    v.appendChild(lab);
+  } else {
+    /* text / number / 其它：输入框（number 在 ucConv 里归正） */
+    var i = document.createElement('input');
+    i.type = 'text';
+    i.className = 'uc-in';
+    i.value = cur == null ? '' : String(cur);
+    if (it.unit) i.placeholder = it.unit;
+    i.onchange = function () { ucSet(p, it, i.value); };
+    v.appendChild(i);
+  }
+  row.appendChild(v);
+  return row;
+}
+
+function ucSet(p, it, val) {
+  if (!p.values) p.values = {};
+  var v = ucConv(it, val);
+  p.values[it.key] = v;
+  ucDirty = true;
+  document.getElementById('uc-save').disabled = false;
+}
+
+function ucConv(it, v) {
+  var type = it.type || 'text';
+  if (type === 'switch') return !!v;
+  if (type === 'range' || type === 'number') {
+    var n = Number(String(v == null ? '' : v).trim());
+    if (!isFinite(n)) return it['default'];
+    if (it.min != null && n < it.min) n = it.min;
+    if (it.max != null && n > it.max) n = it.max;
+    return n;
+  }
+  return String(v == null ? '' : v);
+}
+
+document.getElementById('uc-save').onclick = function () {
+  if (!ucPages.length) return;
+  var btn = this;
+  btn.disabled = true;
+  var ok = 0;
+  ucPages.forEach(function (p) {
+    try {
+      var j = JSON.parse(dash.uiconfigSet(p.page, JSON.stringify(p.values || {})) || '{}');
+      if (j && j.ok) { ok++; if (j.values) p.values = j.values; }
+    } catch (e) {}
+  });
+  ucDirty = false;
+  btn.disabled = true;
+  toast(ok === ucPages.length ? '已保存并应用到页面' : '保存失败', ok !== ucPages.length);
+  if (ok === ucPages.length) ucLoad();         /* 把服务端回的值刷新回来 */
+};
 
 load();
 </script>

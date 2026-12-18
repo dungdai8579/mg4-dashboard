@@ -7,7 +7,7 @@
  *   VOICE.start()                  开 SSE 长连接（幂等；断线 EventSource 自动重连）
  *   VOICE.state()                  1=已连 / 0=未连
  *
- * 两个接口都直连 http://127.0.0.1:8091（carcmd 已开 CORS：Access-Control-Allow-Origin: *）。
+ * carcmd 固定监听 127.0.0.1:8091（独立 app，端口不可配）。
  * 不能走 8090 转发：ov.dash 的 HTTP 是单线程串行，SSE 长连接会把 /json 轮询全堵死。
  */
 var VOICE = (function () {

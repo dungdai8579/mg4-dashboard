@@ -41,6 +41,8 @@ final class HttpFeed {
     private Thread thread;
     private volatile boolean running;
 
+    static final String CARCMD_BASE = "http://127.0.0.1:8091";
+
     private final File cacheDir;
     private final Context ctx;
 
@@ -1060,7 +1062,7 @@ final class HttpFeed {
     private static boolean carcmdPing() {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL("http://127.0.0.1:8091/ping")
+            conn = (HttpURLConnection) new URL(CARCMD_BASE + "/ping")
                     .openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(400);
@@ -1135,6 +1137,11 @@ final class HttpFeed {
         } catch (Throwable ignore) {}
     }
 
+    /** dash.run 桥：复用 /run 的分发逻辑，页面不再走 HTTP。 */
+    static String runCmd(Context ctx, String form) {
+        return new HttpFeed(0, null, ctx, null).dispatchRun(form == null ? "" : form);
+    }
+
     /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。 */
     private String dispatchRun(String form) {
         String cmd = param(form, "cmd");
@@ -1182,7 +1189,7 @@ final class HttpFeed {
         }
     }
 
-    /** 转发命令到 CarCmd（127.0.0.1:8091）。carcmd 不在/超时一律快速返回，绝不影响 8090 其他接口。 */
+    /** 转发命令到 CarCmd（CARCMD_BASE）。carcmd 不在/超时一律快速返回，绝不影响 8090 其他接口。 */
     private static String forwardToCarCmd(String query) {
         HttpURLConnection conn = null;
         try {
@@ -1197,7 +1204,7 @@ final class HttpFeed {
                         .append(URLEncoder.encode(v, "UTF-8"));
                 first = false;
             }
-            URL url = new URL("http://127.0.0.1:8091/run" + qs.toString());
+            URL url = new URL(CARCMD_BASE + "/run" + qs.toString());
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(600);

@@ -143,6 +143,24 @@ public class Main extends Activity {
             return v == null ? "" : v;
         }
 
+        /** 设置页「用户配置」：拉全部页面卡片 + 当前值（JSON）。 */
+        @JavascriptInterface
+        public String uiconfigAll() {
+            return UiConfig.allJson(Main.this);
+        }
+
+        /** 设置页「用户配置」：保存某页面的值，回最新值并推 window.onConfig。 */
+        @JavascriptInterface
+        public String uiconfigSet(String page, String valuesJson) {
+            try {
+                return UiConfig.set(Main.this, page == null ? "" : page,
+                        new JSONObject(valuesJson == null ? "{}" : valuesJson));
+            } catch (Throwable t) {
+                Log.e(TAG, "uiconfigSet fail: " + t);
+                return "{\"ok\":false,\"reason\":\"" + t + "\"}";
+            }
+        }
+
         /** 环境 + 当前配置。故意不含页面列表（扫 U 盘会很慢），那部分走 pages()。 */
         @JavascriptInterface
         public String info() {

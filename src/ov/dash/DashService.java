@@ -35,6 +35,7 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
@@ -589,10 +590,44 @@ public class DashService extends Service {
     }
 
     /** 建一套 WebView（含该 display 的 WindowManager），并开始加载 html。 */
+    /** 屏幕页的小桥：dash.run() / dash.uiconfig()，页面不依赖 8090 HTTP。 */
+    private final class UiEnv {
+        private final ScreenCtx c;
+
+        UiEnv(ScreenCtx c) { this.c = c; }
+
+
+        /** 快捷按钮动作：POST form 语义同旧 /run，这里直接进分发，不走 HTTP。 */
+        @JavascriptInterface
+        public String run(String form) {
+            try {
+                return HttpFeed.runCmd(DashService.this, form);
+            } catch (Throwable t) {
+                Log.e(TAG, "run fail: " + t);
+                return "{\"ok\":false,\"reason\":\"" + t + "\"}";
+            }
+        }
+
+        /** 页面启动登记自定义配置卡片，回当前生效值（JSON）。 */
+        @JavascriptInterface
+        public String uiconfig(String schemaJson) {
+            try {
+                JSONObject body = schemaJson == null || schemaJson.isEmpty()
+                        ? new JSONObject() : new JSONObject(schemaJson);
+                return UiConfig.register(DashService.this, c.slotName, body);
+            } catch (Throwable t) {
+                Log.e(TAG, "uiconfig fail: " + t);
+                return "{\"ok\":false,\"reason\":\"" + t + "\"}";
+            }
+        }
+    }
+
     private void buildWeb(ScreenCtx c) {
         Context ctx = createDisplayContext(c.disp);
         c.wm = (WindowManager) ctx.getSystemService(WINDOW_SERVICE);
         c.web = new WebView(ctx);
+        /* 页面动作和用户配置都走桥，不依赖 8090 HTTP */
+        c.web.addJavascriptInterface(new UiEnv(c), "dash");
         Log.e(TAG, "display=" + c.cfg.display + " density="
                 + ctx.getResources().getDisplayMetrics().density
                 + " dpi=" + ctx.getResources().getDisplayMetrics().densityDpi);
@@ -1067,6 +1102,40 @@ public class DashService extends Service {
                 Log.e(TAG, "distribute fail display=" + c.cfg.display + ": " + t);
             }
         }
+    }
+
+    /** 用户配置变更：推 window.onConfig(values) 给对应槽位的屏（槽位名 = 页面登记的 page） */
+    /** 页面的 page id（页面自己登记时写的）对得上哪个屏：槽位名或 html 文件名去后缀 */
+    private static boolean matchesPage(ScreenCtx c, String page) {
+        if (page.equals(c.slotName)) {
+            return true;
+        }
+        String h = c.cfg.html == null ? "" : c.cfg.html;
+        int p = h.lastIndexOf('.');
+        return page.equals(p > 0 ? h.substring(0, p) : h);
+    }
+
+    static void pushConfig(final String page, final String valuesJson) {
+        final DashService s = svc;
+        if (s == null) {
+            return;
+        }
+        s.handler.post(new Runnable() {
+            @Override
+            public void run() {
+                String js = "window.onConfig&&window.onConfig(" + valuesJson + ")";
+                for (ScreenCtx c : s.screens) {
+                    if (c.web == null || !matchesPage(c, page)) {
+                        continue;
+                    }
+                    try {
+                        c.web.evaluateJavascript(js, null);
+                    } catch (Throwable t) {
+                        Log.e(TAG, "pushConfig fail " + page + ": " + t);
+                    }
+                }
+            }
+        });
     }
 
     // ---------------- 资源 ----------------

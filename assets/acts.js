@@ -129,11 +129,8 @@ var ACT = (function () {
     }
 
     parts.push('_=' + Date.now());
-    fetch('http://127.0.0.1:8090/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
-      body: parts.join('&')
-    }).catch(function () {});
+    /* 走 dash 桥，不依赖 8090 HTTP */
+    try { dash.run(parts.join('&')); } catch (e) {}
   }
 
   /** 把按钮组渲染到容器里。容器的样式由页面 CSS 决定。 */

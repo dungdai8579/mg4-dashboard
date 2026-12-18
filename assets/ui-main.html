@@ -156,9 +156,10 @@ function drawSegs(segs, x, y, align) {
   ctx.textAlign = old;
 }
 
+var cardAlpha = 0.82;          /* 卡片底色透明度，用户配置 cardOpacity（默认 82%） */
 function card(x, y, w, h) {
   roundRect(x, y, w, h, 16);
-  ctx.fillStyle = 'rgba(6,13,22,.82)';
+  ctx.fillStyle = 'rgba(6,13,22,' + cardAlpha.toFixed(3) + ')';
   ctx.fill();
   ctx.strokeStyle = 'rgba(0,229,255,.15)';
   ctx.lineWidth = 1;
@@ -838,7 +839,27 @@ EVT.hold = function (e) {
     if (!Pet.touchEnd()) return;
     e.preventDefault();
   }, { passive: false });
+
 })();
+
+  /* ---- 用户配置：启动时登记可调项（走 dash 桥，不依赖 HTTP）；
+         设置页保存后车机回调 window.onConfig(values) 即时生效 ---- */
+  var UC_CARDS = [{ title: '外观', items: [
+    { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1,
+      default: 82, unit: '%' }
+  ] }];
+  function applyCfg(v) {
+    if (!v) return;
+    if (v.cardOpacity != null) {
+      cardAlpha = (Number(v.cardOpacity) || 82) / 100;
+      settle = 2;                        /* 触发重绘，让背景上的卡片立即按新值画 */
+    }
+  }
+  window.onConfig = applyCfg;
+  try {
+    var cfgRes = dash.uiconfig(JSON.stringify({ title: '主屏配置', cards: UC_CARDS }));
+    if (cfgRes) applyCfg(JSON.parse(cfgRes).values);
+  } catch (e) {}
 
 })();
 </script>
