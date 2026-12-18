@@ -46,7 +46,7 @@ final class Config {
     /** 换挡语音：档位变化时由页面播报的文本，空串 = 不播。 */
     boolean gearVoiceOn = false;
     String gearVoiceP = "已锁定！";
-    String gearVoiceD = "出发喽！";
+    String gearVoiceD = "出发啦！";
     String gearVoiceR = "倒车请注意！";
     String gearVoiceN = "休息一下～";
     String gearVoiceParking = "";

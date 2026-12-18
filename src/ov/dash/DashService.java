@@ -127,6 +127,9 @@ public class DashService extends Service {
     private JSONObject lastObj;
     /** 上一次看到的档位，变化时打日志，方便实测编码。 */
     private int lastGear = -999;
+    /** 换挡语音事件：独立的上一帧状态（跟行程库的 lastGear 分开，tripStore 关了也要播报） */
+    private int lastEvGear = -999;
+    private boolean lastEvHold = false;
     /** 最近一次采集结果，采集线程写、HTTP 线程读。 */
     private volatile String lastJson;
 
@@ -149,6 +152,7 @@ public class DashService extends Service {
             if (json != null) {
                 lastJson = json;
                 feedTrip();
+                checkEvent(lastObj);
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -753,6 +757,12 @@ public class DashService extends Service {
         cfg.tripMinDur = fresh.tripMinDur;
         cfg.tripMinOdo = fresh.tripMinOdo;
         cfg.live2d = fresh.live2d;
+        cfg.gearVoiceOn = fresh.gearVoiceOn;
+        cfg.gearVoiceP = fresh.gearVoiceP;
+        cfg.gearVoiceD = fresh.gearVoiceD;
+        cfg.gearVoiceR = fresh.gearVoiceR;
+        cfg.gearVoiceN = fresh.gearVoiceN;
+        cfg.gearVoiceParking = fresh.gearVoiceParking;
         if (tripChanged) {
             startTripStore();
         }
@@ -910,6 +920,48 @@ public class DashService extends Service {
     }
 
     // ---------------- 数据推送 ----------------
+
+    /** 事件推送：状态变化立即推给页面（不塞进每秒 onData）。js 是不含外层括号的对象字面量。 */
+    private void pushEvent(String js) {
+        for (ScreenCtx c : screens) {
+            if (c.web == null || c.cfg.display != 0) continue;   /* 只推主屏 */
+            try {
+                c.web.evaluateJavascript("window.onEvent&&window.onEvent(" + js + ")", null);
+            } catch (Throwable t) {
+                Log.e(TAG, "pushEvent fail: " + t);
+            }
+        }
+    }
+
+    /** 换挡语音文案快照，塞进事件 payload（v 字段）。页面自己决定播不播。 */
+    private String voiceSnapshot() {
+        return "{on:" + cfg.gearVoiceOn
+                + ",P:" + JSONObject.quote(cfg.gearVoiceP == null ? "" : cfg.gearVoiceP)
+                + ",D:" + JSONObject.quote(cfg.gearVoiceD == null ? "" : cfg.gearVoiceD)
+                + ",R:" + JSONObject.quote(cfg.gearVoiceR == null ? "" : cfg.gearVoiceR)
+                + ",N:" + JSONObject.quote(cfg.gearVoiceN == null ? "" : cfg.gearVoiceN)
+                + ",Parking:" + JSONObject.quote(cfg.gearVoiceParking == null ? "" : cfg.gearVoiceParking) + "}";
+    }
+
+    /** 档位 / 自动驻车状态变化 → 立即推 onEvent。后台线程调用，不带业务判定。 */
+    private void checkEvent(JSONObject o) {
+        if (o == null) return;
+        int gear = o.optInt("GEAR", -999);
+        boolean hold = o.optInt("IAUTOHOLDSYSSTS", 0) == 1;
+        final String js;
+        if (gear != lastEvGear) {
+            lastEvGear = gear;
+            js = "{type:\"gear\",gear:" + gear + ",v:" + voiceSnapshot() + "}";
+        } else if (hold != lastEvHold) {
+            lastEvHold = hold;
+            js = "{type:\"hold\",on:" + hold + ",v:" + voiceSnapshot() + "}";
+        } else {
+            return;
+        }
+        handler.post(new Runnable() {
+            @Override public void run() { pushEvent(js); }
+        });
+    }
 
     /** 后台线程：采集全部信号，返回 JSON 字符串。 */
     private String collectJson() {

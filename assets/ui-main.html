@@ -686,6 +686,14 @@ window.onSteerKey = function (code, flag, down) {
 /* 快捷卡片：按钮文字和动作目标都来自 acts.js 的 REG，这里只负责布局和交互。
    data-from="1" 表示从 opt 的第 1 项开始（第 0 项是开关行，单独渲染）。 */
 var lastSig = '';        /* 上次 onData 的内容签名：数据没变就不重置 settle */
+/* 事件分发表：type -> handler(e)。onEvent 只做路由，业务判定归各 handler。
+   新增事件 = Java 推新 type + 这里注册一个 handler，通道不动。 */
+var EVT = {};
+window.onEvent = function (e) {
+  if (!e || !e.type) return;
+  var h = EVT[e.type];
+  if (h) try { h(e); } catch (t) { console.error('onEvent ' + e.type + ': ' + t); }
+};
 window.onData = function (d) {
   /* 停车时 538 个字段一个都不变（实测），每秒都重置 settle 的话页面永远停不下来。
      只有内容真的变了才画 2 秒；行驶中数据在变，照常一直画。 */
@@ -757,6 +765,20 @@ window.onData = function (d) {
     samples.push(sm);
     if (samples.length > MAX_SAMPLES) samples.splice(0, 2000);
   }
+};
+
+/* ---- 换挡语音：第一个事件消费者 ----
+   文案由 Java 在事件 payload 里带上当时的 cfg 快照，页面不存状态。
+   GEAR 顺序编码：P=2 R=3 N=4 D=5；hold = 进入自动驻车那一瞬（IAUTOHOLDSYSSTS 0->1）。 */
+EVT.gear = function (e) {
+  if (!e.v || !e.v.on) return;
+  var map = { 2: e.v.P, 3: e.v.R, 4: e.v.N, 5: e.v.D };
+  var text = map[e.gear] || '';
+  if (text && typeof VOICE !== 'undefined') VOICE.say(text);
+};
+EVT.hold = function (e) {
+  if (!e.on || !e.v || !e.v.on || !e.v.Parking) return;
+  if (typeof VOICE !== 'undefined') VOICE.say(e.v.Parking);
 };
 
 
