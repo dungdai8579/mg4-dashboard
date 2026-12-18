@@ -43,6 +43,13 @@ final class Config {
     /** 档位原始值：这台车机的 GEAR 是顺序编码，P=2 / R=3 / N=4 / D=5（实测）。 */
     int gearP = 2;
     int gearD = 5;
+    /** 换挡语音：档位变化时由页面播报的文本，空串 = 不播。 */
+    boolean gearVoiceOn = false;
+    String gearVoiceP = "已锁定！";
+    String gearVoiceD = "出发喽！";
+    String gearVoiceR = "倒车请注意！";
+    String gearVoiceN = "休息一下～";
+    String gearVoiceParking = "";
     /** 短于 minDur 秒且短于 minOdo 米的行程判为无效（挪车/试档），直接丢弃。 */
     int tripMinDur = 30;
     int tripMinOdo = 100;
@@ -122,6 +129,12 @@ final class Config {
             c.tripFlushSec = tr.optInt("flushSec", c.tripFlushSec);
             c.gearP = tr.optInt("gearP", c.gearP);
             c.gearD = tr.optInt("gearD", c.gearD);
+            c.gearVoiceOn = tr.optBoolean("voiceOn", c.gearVoiceOn);
+            c.gearVoiceP = tr.optString("voiceP", c.gearVoiceP);
+            c.gearVoiceD = tr.optString("voiceD", c.gearVoiceD);
+            c.gearVoiceR = tr.optString("voiceR", c.gearVoiceR);
+            c.gearVoiceN = tr.optString("voiceN", c.gearVoiceN);
+            c.gearVoiceParking = tr.optString("voiceParking", c.gearVoiceParking);
             c.tripMinDur = tr.optInt("minDur", c.tripMinDur);
             c.tripMinOdo = tr.optInt("minOdo", c.tripMinOdo);
         }
@@ -168,6 +181,12 @@ final class Config {
             tr.put("flushSec", tripFlushSec);
             tr.put("gearP", gearP);
             tr.put("gearD", gearD);
+            tr.put("voiceOn", gearVoiceOn);
+            tr.put("voiceP", gearVoiceP == null ? "" : gearVoiceP);
+            tr.put("voiceD", gearVoiceD == null ? "" : gearVoiceD);
+            tr.put("voiceR", gearVoiceR == null ? "" : gearVoiceR);
+            tr.put("voiceN", gearVoiceN == null ? "" : gearVoiceN);
+            tr.put("voiceParking", gearVoiceParking == null ? "" : gearVoiceParking);
             tr.put("minDur", tripMinDur);
             tr.put("minOdo", tripMinOdo);
             o.put("trip", tr);

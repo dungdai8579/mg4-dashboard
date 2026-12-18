@@ -35,6 +35,15 @@
   .pane{display:none}
   .pane.on{display:block}
 
+  /* 配置页内部子 tab：全局显示 / 按键及语音 / 行程记录 */
+  .subtabs{display:-webkit-flex;display:flex;margin-bottom:24px;border-bottom:1px solid #22303c}
+  .subtab{padding:14px 30px;font-size:19px;color:#7f9aab;cursor:pointer;
+    border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+  .subtab:active{background:#131c24}
+  .subtab.on{color:#9fd8f0;border-bottom-color:#00b8d4;font-weight:600}
+  .subpane{display:none}
+  .subpane.on{display:block}
+
   /* 屏幕卡片：主屏、副屏左右排 */
   #screens{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;
     margin-right:-20px}
@@ -67,6 +76,12 @@
   .val.page{min-width:360px;max-width:520px;overflow:hidden;
     text-overflow:ellipsis;white-space:nowrap}
   .url{font-size:17px;color:#8fb8cc;word-break:break-all}
+  /* 换挡语音：每个档位一行，输入框和开关同一行 */
+  .gear-voice .row{margin-bottom:16px}
+  .gear-voice .row .k{width:56px}
+  .gear-voice input[type=text]{font-size:18px;padding:11px 14px;border-radius:9px;
+    border:1px solid #2e4150;background:#1b2833;color:#d8e6ee;font-family:inherit;flex:1 1 auto;min-width:0}
+  .gear-voice input[type=text]:focus{outline:1px solid #00b8d4}
 
   .row{display:flex;align-items:center;margin-bottom:22px}
   .row:last-child{margin-bottom:0}
@@ -208,6 +223,7 @@
   .grid2{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;
     margin-right:-20px}
   .grid2 > .box{width:calc(50% - 20px);margin-right:20px;margin-bottom:20px}
+  .grid2 > .box.full{width:calc(100% - 20px)}
   /* 服务卡片底部：扫码入口。左侧留 110px 和上面 .row .k 同宽，
      二维码左边缘就和「地址」那行的网址对齐 */
   .qrw{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
@@ -360,13 +376,21 @@
 
     <!-- ============ 配置 ============ -->
     <div class="pane" id="pane-config">
+      <div class="subtabs">
+        <div class="subtab on" data-sub="display">全局显示</div>
+        <div class="subtab" data-sub="input">按键及语音</div>
+        <div class="subtab" data-sub="trip">行程记录</div>
+      </div>
+
+      <!-- 全局显示：屏幕 + 交互（采样/触摸/媒体置顶） -->
+      <div class="subpane on" id="sub-display">
       <div id="screens"></div>
 
       <div class="grid2">
-        <div class="box">
+        <div class="box full">
           <div class="box-h"><div class="box-t">交互</div></div>
           <div class="row">
-            <div class="k">采样周期</div>
+            <div class="k">推送间隔</div>
             <div class="v"><span class="seg" id="refresh"></span></div>
           </div>
           <div class="row">
@@ -374,9 +398,27 @@
             <div class="v inline"><span id="overlay-click"></span><span class="rnote">开启后支持触摸，事件交悬浮窗处理</span></div>
           </div>
           <div class="row">
-            <div class="k">媒体卡片置顶</div>
-            <div class="v inline"><span id="mc-reset"></span><span class="rnote">启动时重启媒体服务，让媒体卡片保持在最上层</span></div>
+            <div class="k">音乐卡片置顶</div>
+            <div class="v inline"><span id="mc-reset"></span><span class="rnote">启动时重启媒体服务，让音乐卡片保持在最上层</span></div>
           </div>
+        </div>
+      </div>
+      </div>
+
+      <!-- 按键及语音：换挡语音 + 方向盘自定义键 -->
+      <div class="subpane" id="sub-input">
+      <div class="grid2">
+        <div class="box gear-voice">
+          <div class="box-h"><div class="box-t">换挡语音<span class="tag">档位变化时播报，留空则跳过</span></div></div>
+          <div class="row">
+            <div class="k">启用</div>
+            <div class="v inline"><span id="gear-voice-on"></span></div>
+          </div>
+          <div class="row"><div class="k">P 档</div><div class="v"><input type="text" id="gv-p" placeholder="不播报"></div></div>
+          <div class="row"><div class="k">D 档</div><div class="v"><input type="text" id="gv-d" placeholder="不播报"></div></div>
+          <div class="row"><div class="k">R 档</div><div class="v"><input type="text" id="gv-r" placeholder="不播报"></div></div>
+          <div class="row"><div class="k">N 档</div><div class="v"><input type="text" id="gv-n" placeholder="不播报"></div></div>
+          <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"></div></div>
         </div>
 
         <div class="box">
@@ -393,7 +435,10 @@
           </div>
         </div>
       </div>
+      </div>
 
+      <!-- 行程记录 -->
+      <div class="subpane" id="sub-trip">
       <div class="box">
         <div class="box-h"><div class="box-t">行程记录</div></div>
         <div class="split">
@@ -431,6 +476,7 @@
               <b>Download/ov.dash</b>，导入则反过来覆盖。</div>
           </div>
         </div>
+      </div>
       </div>
 
     </div>
@@ -584,6 +630,8 @@
 <script src="qrcode.js"></script>
 <script>
 var info = null, cfg = null, pages = [];
+/* 换挡语音默认文案：配置里没有对应字段时用这些（不写进配置，留空就是用户清掉了） */
+var GVG = { voiceP: '已锁定！', voiceD: '出发喽！', voiceR: '倒车请注意！', voiceN: '休息一下～', voiceParking: '' };
 var dirty = false;
 var tripMode = 'day', tripPage = 1, tripSize = 12, tripTotal = 0;
 /* 屏幕配置的快照：保存时比一下，没改屏幕就走轻量重载，别把曲线清掉 */
@@ -733,7 +781,7 @@ function renderScreens() {
   cfg.screens.forEach(function (s) {
     var box = el('div', 'box');
     var head = el('div', 'box-h');
-    var title = el('div', 'box-t', s.display === 0 ? '主屏' : ('副屏 ' + s.display));
+    var title = el('div', 'box-t', s.display === 0 ? '主屏' : (s.display === 1 ? '仪表屏' : ('副屏 ' + s.display)));
     title.appendChild(el('span', 'tag', 'display ' + s.display));
     head.appendChild(title);
     box.appendChild(head);
@@ -820,6 +868,23 @@ function renderConfig() {
     cfg.mediaCenterReset = v;
     markDirty();
   }));
+
+  /* 换挡语音：改动只标脏，由底部「保存并应用」统一落盘 */
+  if (!cfg.trip) cfg.trip = {};
+  var gvOn = document.getElementById('gear-voice-on');
+  gvOn.innerHTML = '';
+  gvOn.appendChild(mkSwitch(!!cfg.trip.voiceOn, function (v) {
+    cfg.trip.voiceOn = v;
+    markDirty();
+  }));
+  [['gv-p', 'voiceP'], ['gv-d', 'voiceD'], ['gv-r', 'voiceR'], ['gv-n', 'voiceN'], ['gv-parking', 'voiceParking']].forEach(function (it) {
+    var input = document.getElementById(it[0]);
+    input.value = cfg.trip[it[1]] != null ? cfg.trip[it[1]] : GVG[it[1]];
+    input.oninput = function () {
+      cfg.trip[it[1]] = input.value.trim();
+      markDirty();
+    };
+  });
 
   segFill('trip-store', [['internal', '内部存储'], ['usb', 'U 盘']],
     function () { return cfg.trip.storage; },
@@ -986,29 +1051,17 @@ function renderAdb() {
   }
   var st = document.getElementById('ab-adb');
   st.className = 'url';
-  /* 关掉时不显示地址，只留开关 */
-  st.style.opacity = '1';
   st.textContent = on ? (info.ip ? (info.ip + ':5555') : '未连接网络') : '';
   var cb = document.getElementById('sw-adb');
   if (cb) {
     cb.checked = on;
-    cb.disabled = false;
+    cb.disabled = true;   /* 只读：仅显示状态，用户不可切换 */
   }
 }
 
 window.onAdb = function (text, bad) {
   toast(text, bad);
   renderAdb();
-};
-
-document.getElementById('sw-adb').onchange = function () {
-  var want = this.checked;
-  this.disabled = true;
-  dash.setAdb(want);
-  setTimeout(function () {
-    var cb = document.getElementById('sw-adb');
-    if (cb) cb.disabled = false;
-  }, 8000);
 };
 
 /* ---------- 行程 ---------- */
@@ -1553,6 +1606,23 @@ function loadPages() {
 var tabs = document.querySelectorAll('.tab');
 for (var ti = 0; ti < tabs.length; ti++) {
   tabs[ti].onclick = function () { switchTab(this.getAttribute('data-pane')); };
+}
+
+/* 配置页内部子 tab */
+var subtabs = document.querySelectorAll('.subtab');
+function switchSub(name) {
+  for (var i = 0; i < subtabs.length; i++) {
+    var on = subtabs[i].getAttribute('data-sub') === name;
+    subtabs[i].className = on ? 'subtab on' : 'subtab';
+  }
+  var ps = document.querySelectorAll('.subpane');
+  for (var j = 0; j < ps.length; j++) {
+    ps[j].className = ps[j].id === 'sub-' + name ? 'subpane on' : 'subpane';
+  }
+  if (name === 'trip' && window.loadTrips) loadTrips();
+}
+for (var si = 0; si < subtabs.length; si++) {
+  subtabs[si].onclick = function () { switchSub(this.getAttribute('data-sub')); };
 }
 
 document.getElementById('mask').onclick = closeSheet;
