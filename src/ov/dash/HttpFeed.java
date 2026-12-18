@@ -172,7 +172,7 @@ final class HttpFeed {
             }
             byte[] rb = readBody(s, in, hdr, 1);
             String form = rb == null ? "" : new String(rb, "UTF-8");
-            send(s, 200, "application/json; charset=utf-8", dispatchRun(form));
+            send(s, 200, "application/json; charset=utf-8", dispatchRun(form, false));
             return;
         }
 
@@ -1137,19 +1137,19 @@ final class HttpFeed {
         } catch (Throwable ignore) {}
     }
 
-    /** dash.run 桥：复用 /run 的分发逻辑，页面不再走 HTTP。 */
-    static String runCmd(Context ctx, String form) {
-        return new HttpFeed(0, null, ctx, null).dispatchRun(form == null ? "" : form);
+    /** dash.run 桥：复用 /run 的分发逻辑，页面不再走 HTTP。quiet=true 不播点击音。 */
+    static String runCmd(Context ctx, String form, boolean quiet) {
+        return new HttpFeed(0, null, ctx, null).dispatchRun(form == null ? "" : form, quiet);
     }
 
-    /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。 */
-    private String dispatchRun(String form) {
+    /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。quiet=true 不播点击音。 */
+    private String dispatchRun(String form, boolean quiet) {
         String cmd = param(form, "cmd");
         // ① 有 cmd 先试 carcmd
         if (cmd != null && !cmd.isEmpty()) {
             String r = forwardToCarCmd(form);
             if (isCarCmdOk(r)) {
-                playClick(ctx);   // 走 carcmd 没有菜单音，补一个点击反馈（同 doAidl）
+                if (!quiet) playClick(ctx);   // 走 carcmd 没有菜单音，补一个点击反馈（同 doAidl）
                 // 成功：把 carcmd 的 reply 拿出来，标注 via=carcmd
                 try {
                     JSONObject o = new JSONObject(r);

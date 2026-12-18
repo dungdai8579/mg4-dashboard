@@ -38,6 +38,13 @@ final class SteerKey {
     private static volatile java.util.Map<String, String> modes;
     /** 上次注册到服务端的键码，重注册时先按它 remove。 */
     private static volatile int[] registered;
+    /** 摇杆键动态消费：true 时摇杆键（508/510/512/513/514）拦截，false 时透传。由页面控制。 */
+    private static volatile boolean joystickConsume;
+
+    /** 页面切换模式时调用，决定摇杆键消费还是透传。 */
+    static void setJoystickConsume(boolean on) {
+        joystickConsume = on;
+    }
 
     /** 按键回调：flags 是 KeyEvent.getFlags()，含 FLAG_LONG_PRESS(128)，页面用 flags & 128 判断长按 */
     interface KeyCb {
@@ -208,9 +215,18 @@ final class SteerKey {
                    AIDL 返回值前必须先 writeNoException，否则服务端 readException 会把
                    消费标记当异常码读，消费永不生效。code 2 是 oneway，reply 为 null 不写。 */
                 if (code == 1) {
-                    String m = ev == null ? null : modes == null ? null : modes.get(String.valueOf(ev.getKeyCode()));
+                    int kc = ev == null ? -1 : ev.getKeyCode();
+                    boolean consume;
+                    if (kc == 508 || kc == 510 || kc == 512 || kc == 513 || kc == 514) {
+                        /* 摇杆键：由页面决定消费（拦截）还是透传 */
+                        consume = joystickConsume;
+                    } else {
+                        /* 星星键等：按配置（consume 才消费） */
+                        String m = modes == null ? null : modes.get(String.valueOf(kc));
+                        consume = "consume".equals(m);
+                    }
                     reply.writeNoException();
-                    reply.writeInt("consume".equals(m) ? 1 : 0);
+                    reply.writeInt(consume ? 1 : 0);
                 }
             } catch (Throwable t) {
                 Log.e(TAG, "steer cb fail: " + t);

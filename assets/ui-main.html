@@ -677,22 +677,22 @@ var climateFan = 3;           /* 本地风量记忆 */
 var acOn = false;             /* AC 开关记忆（用于播报） */
 var CLIMATE_TIMEOUT = 15000;  /* 空调模式超时（毫秒），默认 15 秒，用户配置项 */
 var centerKeyMode = 'climate';  /* 右侧摇杆中键：music=仅音乐 / climate=长按空调（用户配置项） */
-var mediaPlaying = 0;          /* 媒体播放状态：3=播放中 2=暂停 0=停止 */
-var mediaVol = 10;             /* 本地音量记忆（读不到实时音量，只能记本地） */
 
 function enterClimate() {
   climateMode = true;
-  if (typeof VOICE !== 'undefined') VOICE.say('空调控制模式');
-  skText = '空调模式';
+  try { dash.setJoystickConsume(true); } catch (e) {}
+  if (typeof VOICE !== 'undefined') VOICE.say('空调模式已打开');
+  skText = '空调模式已打开';
   skUntil = Date.now() + 4000;
   settle = 60;
   resetClimateTimer();
 }
 function exitClimate(silent) {
   climateMode = false;
+  try { dash.setJoystickConsume(false); } catch (e) {}
   if (climateTimer) { clearTimeout(climateTimer); climateTimer = null; }
-  if (!silent && typeof VOICE !== 'undefined') VOICE.say('音乐控制模式');
-  skText = '音乐模式';
+  if (!silent && typeof VOICE !== 'undefined') VOICE.say('音乐模式已打开');
+  skText = '音乐模式已打开';
   skUntil = Date.now() + 4000;
   settle = 60;
 }
@@ -703,7 +703,7 @@ function resetClimateTimer() {
 function runCmd(cmd, value) {
   var q = 'cmd=' + encodeURIComponent(cmd);
   if (value != null) q += '&value=' + encodeURIComponent(String(value));
-  try { dash.run(q); } catch (e) {}
+  try { dash.run(q, true); } catch (e) {}   /* 按键控制一律静音，不播点击音 */
 }
 
 window.onSteerKey = function (code, flags, down) {
@@ -752,10 +752,6 @@ window.onSteerKey = function (code, flags, down) {
 
   /* 音乐模式（默认） */
   /* 507=左★ 523=右★ 508/510=右←/→ 512/513=右↑/↓ 514=右CENTER，其他显示数字 */
-  var name = code === 507 ? '左★' : (code === 523 ? '右★'
-          : code === 508 ? '右←' : code === 510 ? '右→'
-          : code === 512 ? '右↑' : code === 513 ? '右↓'
-          : code === 514 ? '右CENTER' : ('键' + code));
   /* 切雨刮档位按键（用户配置项）：off=禁用 / left=左★(507) / right=右★(523)；
      雨刮在 INT（间歇）档时，按一次档位 +1（低→标准→高→极高→低） */
   var wk = code === 507 ? 'left' : (code === 523 ? 'right' : '');
@@ -769,43 +765,31 @@ window.onSteerKey = function (code, flags, down) {
   }
   if (down) {
     skDownAt = Date.now();
-    skText = name + ' 按下';
   } else {
     var ms = skDownAt ? (Date.now() - skDownAt) : 0;
     skDownAt = 0;
+    var tip = '';
     if (ms < 500) {
+      /* 音乐模式摇杆键透传给系统（音量按上下文调导航/语音/音乐，切歌/播放暂停交音乐 app），
+         这里只提示动作，不做控制 */
       if (code === 514) {
-        /* 中键短按：中键独占时由 ov.dash 主动控制播放/暂停 */
-        if (mediaPlaying === 3) {
-          runCmd('暂停播放');
-          skText = '暂停播放';
-        } else {
-          runCmd('播放音乐');
-          skText = '播放音乐';
-        }
+        tip = '播放/暂停';
       } else if (code === 512) {
-        mediaVol = Math.min(30, mediaVol + 1);
-        runCmd('音量', mediaVol);
-        skText = '音量 ' + mediaVol;
+        tip = '音量 +';
       } else if (code === 513) {
-        mediaVol = Math.max(0, mediaVol - 1);
-        runCmd('音量', mediaVol);
-        skText = '音量 ' + mediaVol;
+        tip = '音量 -';
       } else if (code === 508) {
-        runCmd('上一曲');
-        skText = '上一曲';
+        tip = '上一曲';
       } else if (code === 510) {
-        runCmd('下一曲');
-        skText = '下一曲';
-      } else {
-        skText = name + ' 按住 ' + ms + 'ms';
+        tip = '下一曲';
       }
-    } else {
-      skText = name + ' 按住 ' + ms + 'ms';
+    }
+    if (tip) {
+      skText = tip;
+      skUntil = Date.now() + 4000;
+      settle = 60;
     }
   }
-  skUntil = Date.now() + 4000;
-  settle = 60;   /* 触发重绘，否则画面静止时不会刷新 */
 };
 
 /* 快捷卡片：按钮文字和动作目标都来自 acts.js 的 REG，这里只负责布局和交互。
@@ -836,7 +820,6 @@ window.onData = function (d) {
   if (d.BMS_DISP_PACK_CURRENT_ORG != null) current = d.BMS_DISP_PACK_CURRENT_ORG;
   if (d.BMS_DISP_PACK_VOL_ORG != null) voltage = d.BMS_DISP_PACK_VOL_ORG;
   if (d.GEAR != null) gear = Number(d.GEAR);
-  if (d.mediaPlaying != null) mediaPlaying = Number(d.mediaPlaying);
   /* IAUTOHOLDSYSSTS 才是实际驻车状态；AUTOHOLD 只是功能开关，P 档也恒为 1 */
   if (d.IAUTOHOLDSYSSTS != null) autoHold = Number(d.IAUTOHOLDSYSSTS) === 1;
   if (d.PILOT_STEERING_ANGLE != null) steer = Number(d.PILOT_STEERING_ANGLE);

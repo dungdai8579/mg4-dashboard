@@ -598,15 +598,21 @@ public class DashService extends Service {
         UiEnv(ScreenCtx c) { this.c = c; }
 
 
-        /** 快捷按钮动作：POST form 语义同旧 /run，这里直接进分发，不走 HTTP。 */
+        /** 快捷按钮动作：POST form 语义同旧 /run，这里直接进分发，不走 HTTP。quiet=true 不播点击音。 */
         @JavascriptInterface
-        public String run(String form) {
+        public String run(String form, boolean quiet) {
             try {
-                return HttpFeed.runCmd(DashService.this, form);
+                return HttpFeed.runCmd(DashService.this, form, quiet);
             } catch (Throwable t) {
                 Log.e(TAG, "run fail: " + t);
                 return "{\"ok\":false,\"reason\":\"" + t + "\"}";
             }
+        }
+
+        /** 页面切换模式时调用：决定摇杆键消费（拦截）还是透传。 */
+        @JavascriptInterface
+        public void setJoystickConsume(boolean on) {
+            SteerKey.setJoystickConsume(on);
         }
 
         /** 页面启动登记自定义配置卡片，回当前生效值（JSON）。 */

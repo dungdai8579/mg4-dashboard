@@ -200,6 +200,8 @@
     outline:none;-webkit-tap-highlight-color:transparent}
   .skey-btn:focus{outline:none}
   .skey-btn:active{opacity:.85}
+  .skey-btn.joystick{cursor:default}
+  .skey-btn.joystick:active{opacity:1}
   .skey-btn .skey-icon{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
     -webkit-justify-content:center;justify-content:center;height:26px;color:var(--text-btn)}
   .skey-btn .skey-icon svg{display:block}
@@ -493,7 +495,7 @@
 
         <div class="box">
           <div class="box-h">
-            <div class="box-t">方向盘按键<span class="tag">点击切换按键模式：独占拦截 / 转发旁听</span></div>
+            <div class="box-t">方向盘按键<span class="tag">★键点击切换；摇杆键由主屏接管</span></div>
           </div>
           <div class="row"><div class="k narrow">启用</div><div class="v inline"><span id="steer-enable"></span><span class="rnote">打开后接管下方按键</span></div></div>
 
@@ -504,7 +506,7 @@
             <div class="dpad-empty"></div>
           </div>
 
-          <div class="sub-t">摇杆键</div>
+          <div class="sub-t">右侧摇杆键</div>
           <div class="steer-dpad">
             <div class="dpad-empty"></div>
             <button class="skey-btn" id="sk-512" type="button"></button>
@@ -973,15 +975,29 @@ function paintKey(btn, code, icon) {
   btn.appendChild(st);
 }
 
+/* 摇杆键只读展示：音乐模式透传 / 空调模式接管，不单独配置 */
+function paintJoystick(btn, icon, label) {
+  btn.className = 'skey-btn joystick';
+  btn.onclick = null;
+  btn.innerHTML = '';
+  var ic = document.createElement('span');
+  ic.className = 'skey-icon';
+  ic.innerHTML = keyIcon(icon);
+  btn.appendChild(ic);
+  var st = document.createElement('span');
+  st.className = 'skey-state';
+  st.textContent = label;
+  btn.appendChild(st);
+}
+
 function renderSteerKeys() {
-  var KEYS = [
-    ['507', 'star-l'],
-    ['523', 'star-r'],
-    ['512', 'up'],
-    ['508', 'left'],
-    ['514', 'play'],
-    ['510', 'right'],
-    ['513', 'down']
+  var STARS = [['507', 'star-l'], ['523', 'star-r']];
+  var JOY = [
+    ['512', 'up', '512'],
+    ['508', 'left', '508'],
+    ['514', 'play', '514'],
+    ['510', 'right', '510'],
+    ['513', 'down', '513']
   ];
   if (!cfg.steerKeys) cfg.steerKeys = {};
   if (cfg.steerEnabled === undefined) cfg.steerEnabled = true;
@@ -993,7 +1009,8 @@ function renderSteerKeys() {
       markDirty();
     }));
   }
-  KEYS.forEach(function (k) {
+  /* 星星键：可点击切换 独占/转发 */
+  STARS.forEach(function (k) {
     var btn = document.getElementById('sk-' + k[0]);
     if (!btn) return;
     btn.onclick = function () {
@@ -1003,6 +1020,12 @@ function renderSteerKeys() {
       paintKey(btn, k[0], k[1]);
     };
     paintKey(btn, k[0], k[1]);
+  });
+  /* 摇杆键：只读展示，音乐透传 / 空调接管 */
+  JOY.forEach(function (k) {
+    var btn = document.getElementById('sk-' + k[0]);
+    if (!btn) return;
+    paintJoystick(btn, k[1], k[2]);
   });
 }
 

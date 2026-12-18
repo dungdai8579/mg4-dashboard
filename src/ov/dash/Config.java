@@ -256,12 +256,6 @@ final class Config {
         return null;
     }
 
-    /** 按键劫持模式；未配置的键按 forward（旁观不消费）。 */
-    String steerMode(int code) {
-        String v = steerKeys.get(String.valueOf(code));
-        return v == null ? "forward" : v;
-    }
-
     private Config() {
     }
 }
