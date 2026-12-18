@@ -537,7 +537,9 @@ body.strip #foot .ma{left:440px;right:392px;top:0;height:48px;line-height:48px;f
          设置页保存后车机回调 window.onConfig(values) 即时生效 ---- */
   var UC_CARDS = [
     { title: '外观', items: [
-      { key: 'showAmp', label: '显示电流条', type: 'switch', default: true },
+      { key: 'showAmp', label: '电流指示条', type: 'switch', default: true },
+      { key: 'showTire', label: '胎压显示', type: 'switch', default: true },
+      { key: 'showSteer', label: '方向盘角度', type: 'switch', default: true },
       { key: 'capText', label: '表盘标题', type: 'text', default: 'Trip1' }
     ] }
   ];
@@ -545,6 +547,12 @@ body.strip #foot .ma{left:440px;right:392px;top:0;height:48px;line-height:48px;f
     if (!v) return;
     var amp = document.getElementById('amp');
     if (amp) amp.style.display = (v.showAmp === false) ? 'none' : '';
+    var tires = document.querySelectorAll('#tire .wheel');
+    for (var i = 0; i < tires.length; i++) {
+      tires[i].style.display = (v.showTire === false) ? 'none' : '';
+    }
+    var stbody = document.querySelector('#tire .body');
+    if (stbody) stbody.style.display = (v.showSteer === false) ? 'none' : '';
     var cap = document.getElementById('cap');
     if (cap) cap.textContent = (v.capText == null || v.capText === '') ? 'Trip1' : String(v.capText);
   }

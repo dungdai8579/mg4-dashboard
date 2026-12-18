@@ -419,12 +419,17 @@ DASH_MOCK = """
             { key: 'fmt', label: '时间格式', type: 'select', options: [['24','24 小时'],['12','12 小时']], default: '24' },
             { key: 'title', label: '标题文字', type: 'text', default: 'Hello' },
             { key: 'size', label: '字号', type: 'number', min: 10, max: 60, default: 20, unit: 'px' }
+          ] },
+          { title: '自定义按键', items: [
+            { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select', options: [['off','禁用'],['left','左键'],['right','右键']], default: 'left' }
           ] }
-        ], values: { cardOpacity: 82, showClock: true, fmt: '24', title: 'Hello', size: 20 }, ts: 1 },
+        ], values: { cardOpacity: 82, showClock: true, fmt: '24', title: 'Hello', size: 20, wiperSteerKey: 'left' }, ts: 1 },
         { page: 'cluster', title: '仪表盘配置', cards: [{ title: '外观', items: [
-          { key: 'showAmp', label: '显示电流条', type: 'switch', default: true },
+          { key: 'showAmp', label: '电流指示条', type: 'switch', default: true },
+          { key: 'showTire', label: '胎压显示', type: 'switch', default: true },
+          { key: 'showSteer', label: '方向盘角度', type: 'switch', default: true },
           { key: 'capText', label: '表盘标题', type: 'text', default: 'Trip1' }
-        ] }], values: { showAmp: true, capText: 'Trip1' }, ts: 2 }
+        ] }], values: { showAmp: true, showTire: true, showSteer: true, capText: 'Trip1' }, ts: 2 }
       ] });
     },
     uiconfigSet: function (p, v) { return JSON.stringify({ ok: true, values: JSON.parse(v || '{}') }); },
