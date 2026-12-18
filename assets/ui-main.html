@@ -656,7 +656,7 @@ function drawCardSet(x, y, w) {
 /* 空调 tab：AUTO/AC/OFF、循环、风向、温度、风量 */
 function drawCardClimate(x, y, w) {
   y = drawAcSeg('空调模式', ['AUTO', 'AC', 'OFF'], ['auto', 'ac', 'off'], acMode, 'ac-mode', x, y, w) + 10;
-  y = drawAcSeg('循环', ['内循环', '外循环'], ['inner', 'outer'], acCycle, 'ac-cycle', x, y, w) + 10;
+  y = drawAcSeg('循环', ['内循环', '外循环', '自动'], ['inner', 'outer', 'auto'], acCycle, 'ac-cycle', x, y, w) + 10;
   y = drawAcSeg('吹风方向', ['吹脸', '吹脚', '吹窗'], ['face', 'foot', 'window'], acDir, 'ac-dir', x, y, w) + 10;
   y = drawAcStepper('温度', 'ac-temp', x, y, w) + 10;
   drawAcStepper('风量', 'ac-fan', x, y, w);
@@ -1029,7 +1029,7 @@ EVT.hold = function (e) {
       else if (val === 'ac') runCmd('打开AC');
       else runCmd('关闭空调');
     } else if (kind === 'cycle') {
-      runCmd(val === 'inner' ? '内循环' : '外循环');
+      runCmd(val === 'inner' ? '内循环' : (val === 'outer' ? '外循环' : '自动循环'));
     } else if (kind === 'dir') {
       runCmd(val === 'face' ? '吹脸' : (val === 'foot' ? '吹脚' : '吹窗'));
     }
