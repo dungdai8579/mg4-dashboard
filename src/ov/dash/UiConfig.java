@@ -205,8 +205,16 @@ final class UiConfig {
                     return ta < tb ? 1 : (ta > tb ? -1 : a.compareTo(b));
                 }
             });
+            /* 只保留当前屏（slotName）对应的卡片：换掉/删掉的页面不再显示，顺手从文件清掉 */
+            java.util.Set<String> live = new java.util.HashSet<String>(DashService.liveSlots());
+            boolean dropped = false;
             JSONArray pages = new JSONArray();
             for (String k : keys) {
+                if (!live.isEmpty() && !live.contains(k)) {
+                    all.remove(k);
+                    dropped = true;
+                    continue;
+                }
                 JSONObject e = all.optJSONObject(k);
                 if (e == null) {
                     continue;
@@ -218,6 +226,9 @@ final class UiConfig {
                         .put("cards", cards == null ? new JSONArray() : cards)
                         .put("values", effective(cards, e.optJSONObject("values")))
                         .put("ts", e.optLong("ts", 0)));
+            }
+            if (dropped) {
+                save(c, all);
             }
             return new JSONObject().put("ok", true).put("pages", pages).toString();
         } catch (Throwable t) {

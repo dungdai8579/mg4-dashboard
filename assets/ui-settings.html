@@ -499,7 +499,6 @@
       <!-- 用户配置：页面自己 POST 上来的卡片 -->
       <div class="subpane" id="sub-uiconfig">
         <div id="uc-list"></div>
-        <div class="uc-bar"><button class="btn" id="uc-save" disabled>保存并应用</button></div>
       </div>
 
     </div>
@@ -534,12 +533,12 @@
           <div class="box-h"><div class="box-t">接口<span class="tag">JSON</span></div></div>
           <div class="api">
             <div class="api-r"><code>/</code><span>控制台首页</span></div>
-            <div class="api-r"><code>/json</code><span>全部字段的当前快照</span></div>
-            <div class="api-r"><code>/json?keys=A,B</code><span>仅返回指定字段</span></div>
+            <div class="api-r"><code>/json</code><span>实时数据快照</span></div>
             <div class="api-r"><code>/health</code><span>运行状态</span></div>
-            <div class="api-r"><code>/trips?page=&amp;size=</code><span>行程记录</span></div>
-            <div class="api-r"><code>/trips/{id}?step=</code><span>单段行程汇总与曲线采样</span></div>
-            <div class="api-r"><code>/stats?days=</code><span>按日聚合统计</span></div>
+            <div class="api-r"><code>/trips</code><span>行程记录</span></div>
+            <div class="api-r"><code>/act</code><span>无障碍控制通道</span></div>
+            <div class="api-r"><code>/run</code><span>统一控制命令</span></div>
+            <div class="api-r"><code>/install</code><span>上传 APK 安装</span></div>
             <div class="api-r"><code>/config</code><span>运行配置</span></div>
             <div class="api-r"><code>/db</code><span>下载行程数据库</span></div>
           </div>
@@ -947,7 +946,7 @@ function renderConfig() {
   function gvApply(ok) {
     gvOk = ok;
     var note = document.getElementById('gv-note');
-    note.textContent = ok ? '点击合成用来缓存语音文件' : '未检测到车机控制扩展插件，换挡语音不可用';
+    note.textContent = ok ? '点击合成用来缓存语音文件' : '换挡语音不可用，请先下载车机控制扩展插件';
     note.style.color = ok ? '' : '#a35f00';
     var sw = document.querySelector('#gear-voice-on input');
     if (sw) sw.disabled = !ok;
@@ -1642,6 +1641,14 @@ function saveAll() {
   } catch (e) {
     err = String(e);
   }
+  /* 用户配置有改动就推给各页面（独立于主配置，主配置保存失败也不影响它） */
+  if (ucDirty && ucPages.length) {
+    ucPages.forEach(function (p) {
+      try { dash.uiconfigSet(p.page, JSON.stringify(p.values || {})); } catch (e) {}
+    });
+    ucDirty = false;
+  }
+
   if (err) {
     toast('保存失败：' + err, true);
   } else {
@@ -1961,7 +1968,6 @@ function ucLoad() {
 
 function ucRender() {
   var list = document.getElementById('uc-list');
-  document.getElementById('uc-save').disabled = !ucDirty;
   list.innerHTML = '';
   if (!ucPages.length) {
     toast('还没有页面登记自定义配置');
@@ -1976,6 +1982,7 @@ function ucPageBox(p) {
   head.appendChild(el('b', null, p.title || p.page));
   head.appendChild(el('span', null, p.page));
   wrap.appendChild(head);
+  var grid = el('div', 'grid2');          /* 宽屏下卡片两列，复用接口/扩展页的 .grid2 */
   (p.cards || []).forEach(function (card) {
     var box = el('div', 'box');
     var bh = el('div', 'box-h');
@@ -1984,8 +1991,9 @@ function ucPageBox(p) {
     bh.appendChild(bt);
     box.appendChild(bh);
     (card.items || []).forEach(function (it) { box.appendChild(ucRow(p, it)); });
-    wrap.appendChild(box);
+    grid.appendChild(box);
   });
+  wrap.appendChild(grid);
   return wrap;
 }
 
@@ -1998,19 +2006,21 @@ function ucRow(p, it) {
   if (type === 'switch') {
     v.appendChild(mkSwitch(!!cur, function (on) { ucSet(p, it, on); }));
   } else if (type === 'select') {
-    var s = document.createElement('select');
+    /* 跟设置页其它选择一样用 .seg 分段按钮，不用原生下拉 */
+    var seg = el('span', 'seg');
     (it.options || []).forEach(function (o) {
-      var op = document.createElement('option');
-      if (o && typeof o !== 'string' && o.length >= 2) {
-        op.value = o[0]; op.textContent = o[1];
-      } else {
-        op.value = o; op.textContent = o;
-      }
-      s.appendChild(op);
+      var val, lab;
+      if (o && typeof o !== 'string' && o.length >= 2) { val = o[0]; lab = o[1]; }
+      else { val = o; lab = o; }
+      var b = el('button', String(cur) === String(val) ? 'on' : null, lab);
+      b.onclick = function () {
+        ucSet(p, it, val);
+        var bs = seg.getElementsByTagName('button');
+        for (var j = 0; j < bs.length; j++) bs[j].className = bs[j] === b ? 'on' : '';
+      };
+      seg.appendChild(b);
     });
-    s.value = cur == null ? '' : String(cur);
-    s.onchange = function () { ucSet(p, it, s.value); };
-    v.appendChild(s);
+    v.appendChild(seg);
   } else if (type === 'range') {
     var r = document.createElement('input');
     r.type = 'range';
@@ -2045,7 +2055,7 @@ function ucSet(p, it, val) {
   var v = ucConv(it, val);
   p.values[it.key] = v;
   ucDirty = true;
-  document.getElementById('uc-save').disabled = false;
+  markDirty();                        /* 复用左侧栏全局「保存并应用」 */
 }
 
 function ucConv(it, v) {
@@ -2060,23 +2070,6 @@ function ucConv(it, v) {
   }
   return String(v == null ? '' : v);
 }
-
-document.getElementById('uc-save').onclick = function () {
-  if (!ucPages.length) return;
-  var btn = this;
-  btn.disabled = true;
-  var ok = 0;
-  ucPages.forEach(function (p) {
-    try {
-      var j = JSON.parse(dash.uiconfigSet(p.page, JSON.stringify(p.values || {})) || '{}');
-      if (j && j.ok) { ok++; if (j.values) p.values = j.values; }
-    } catch (e) {}
-  });
-  ucDirty = false;
-  btn.disabled = true;
-  toast(ok === ucPages.length ? '已保存并应用到页面' : '保存失败', ok !== ucPages.length);
-  if (ok === ucPages.length) ucLoad();         /* 把服务端回的值刷新回来 */
-};
 
 load();
 </script>

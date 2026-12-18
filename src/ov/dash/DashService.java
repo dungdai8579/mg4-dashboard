@@ -1115,6 +1115,21 @@ public class DashService extends Service {
         return page.equals(p > 0 ? h.substring(0, p) : h);
     }
 
+    /** 当前实际挂载的屏的 slotName 集合；用户配置只保留这些，换掉的屏不残留幽灵卡片。 */
+    static java.util.List<String> liveSlots() {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        DashService s = svc;
+        if (s == null) {
+            return out;
+        }
+        for (ScreenCtx c : s.screens) {
+            if (c.slotName != null) {
+                out.add(c.slotName);
+            }
+        }
+        return out;
+    }
+
     static void pushConfig(final String page, final String valuesJson) {
         final DashService s = svc;
         if (s == null) {

@@ -407,6 +407,27 @@ DASH_MOCK = """
     setAdb: function (on) { console.log("preview setAdb", on); window.onAdb(on ? "ADB 已开启" : "ADB 已关闭", false); },
     backupAll: function () { console.log("preview backup"); return ""; },
     importAll: function () { console.log("preview import"); return ""; },
+    run: function (form) { return JSON.stringify({ ok: true, via: 'preview' }); },
+    uiconfigAll: function () {
+      return JSON.stringify({ ok: true, pages: [
+        { page: 'main', title: '主屏配置', cards: [
+          { title: '外观', items: [
+            { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1, default: 82, unit: '%' }
+          ] },
+          { title: '显示', items: [
+            { key: 'showClock', label: '显示时钟', type: 'switch', default: true },
+            { key: 'fmt', label: '时间格式', type: 'select', options: [['24','24 小时'],['12','12 小时']], default: '24' },
+            { key: 'title', label: '标题文字', type: 'text', default: 'Hello' },
+            { key: 'size', label: '字号', type: 'number', min: 10, max: 60, default: 20, unit: 'px' }
+          ] }
+        ], values: { cardOpacity: 82, showClock: true, fmt: '24', title: 'Hello', size: 20 }, ts: 1 },
+        { page: 'cluster', title: '仪表盘配置', cards: [{ title: '外观', items: [
+          { key: 'showAmp', label: '显示电流条', type: 'switch', default: true },
+          { key: 'capText', label: '表盘标题', type: 'text', default: 'Trip1' }
+        ] }], values: { showAmp: true, capText: 'Trip1' }, ts: 2 }
+      ] });
+    },
+    uiconfigSet: function (p, v) { return JSON.stringify({ ok: true, values: JSON.parse(v || '{}') }); },
     close: function () { console.log("preview close"); }
   };
 
@@ -509,6 +530,23 @@ SHIM = """
   }
   pull();
   startTimer(1000);
+
+  /* 屏幕页 dash 桥（设置页由 DASH_MOCK 提供，这里不覆盖） */
+  if (!window.dash) {
+    window.dash = {
+      run: function (form) { return JSON.stringify({ ok: true, via: 'preview' }); },
+      uiconfig: function (schemaJson) {
+        try {
+          var s = JSON.parse(schemaJson || '{}');
+          var values = {};
+          (s.cards || []).forEach(function (c) {
+            (c.items || []).forEach(function (it) { if (it && it.key) values[it.key] = it['default']; });
+          });
+          return JSON.stringify({ ok: true, values: values });
+        } catch (e) { return JSON.stringify({ ok: false }); }
+      }
+    };
+  }
 })();
 </script>
 """
