@@ -29,8 +29,9 @@ final class SteerKey {
     /**
      * 服务端回调里的键码是 keycode_app，不是 Keycode_Config.json 里的 keycode：
      * 507 = KEYCODE_SW_L_CUSTOM（左 ★），523 = KEYCODE_SW_R_CUSTOM（右 ★）。
+     * 508/510 = 右←/→，512/513 = 右↑/↓，514 = 右 CENTER。
      */
-    private static final int[] KEY_CODES = {507, 523};
+    private static final int[] KEY_CODES = {507, 523, 508, 510, 512, 513, 514};
 
     /** 按键回调：flag 是自定义键当前的功能值（-1 = 未设置/无功能） */
     interface KeyCb {
@@ -96,7 +97,7 @@ final class SteerKey {
             d.writeInt(0);
             boolean ok = b.transact(4, d, r, 0);
             r.readException();
-            Log.e(TAG, "steer register -> " + ok + " codes=507,523");
+            Log.e(TAG, "steer register -> " + ok + " codes=" + java.util.Arrays.toString(KEY_CODES));
         } catch (Throwable t) {
             Log.e(TAG, "steer register fail: " + t);
         } finally {

@@ -668,8 +668,11 @@ var skUntil = 0;
 var skDownAt = 0;
 var wiperKeyAt = 0;     /* 左★ 切雨刮档位的防连发 */
 window.onSteerKey = function (code, flag, down) {
-  /* 507 = 左 ★，523 = 右 ★，其他键码直接显示数字 */
-  var name = code === 507 ? '左★' : (code === 523 ? '右★' : ('键' + code));
+  /* 507=左★ 523=右★ 508/510=右←/→ 512/513=右↑/↓ 514=右CENTER，其他显示数字 */
+  var name = code === 507 ? '左★' : (code === 523 ? '右★'
+          : code === 508 ? '右←' : code === 510 ? '右→'
+          : code === 512 ? '右↑' : code === 513 ? '右↓'
+          : code === 514 ? '右CENTER' : ('键' + code));
   /* 左★：雨刮在 INT（间歇）档时，按一次档位 +1（低→标准→高→极高→低） */
   if (code === 507 && down && wiperSwSts === 1 && Date.now() - wiperKeyAt > 300) {
     wiperKeyAt = Date.now();
