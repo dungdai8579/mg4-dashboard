@@ -355,6 +355,7 @@ public class DashService extends Service {
         HttpFeed.dmWarmUp();
         // 方向盘自定义键监听
         SteerKey.init(this);
+        SteerKey.apply(cfg.steerEnabled, cfg.steerKeys);
         /* 按键回调在 binder 线程，切主线程再推 JS */
         SteerKey.onKey = new SteerKey.KeyCb() {
             @Override
@@ -749,6 +750,7 @@ public class DashService extends Service {
     private void reloadAll() {
         cfg = Config.load(cfgFile);
         Log.e(TAG, "reload config: refresh=" + cfg.refresh + " screens=" + cfg.screens.size());
+        SteerKey.apply(cfg.steerEnabled, cfg.steerKeys);
         /* 页面已在 onCreate 同步过，这里不再 copyMissingAssets()：
          * 88KB 的写会触发 FileObserver 再 loadScreen 一次，纯属浪费。 */
         buildScreens();
@@ -801,6 +803,10 @@ public class DashService extends Service {
         if (tripChanged) {
             startTripStore();
         }
+        cfg.steerKeys.clear();
+        cfg.steerKeys.putAll(fresh.steerKeys);
+        cfg.steerEnabled = fresh.steerEnabled;
+        SteerKey.apply(fresh.steerEnabled, fresh.steerKeys);
         Log.e(TAG, "light config: refresh=" + cfg.refresh
                 + " http=" + cfg.httpEnabled + ":" + cfg.httpPort);
     }

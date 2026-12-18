@@ -30,8 +30,14 @@ final class SteerKey {
      * 服务端回调里的键码是 keycode_app，不是 Keycode_Config.json 里的 keycode：
      * 507 = KEYCODE_SW_L_CUSTOM（左 ★），523 = KEYCODE_SW_R_CUSTOM（右 ★）。
      * 508/510 = 右←/→，512/513 = 右↑/↓，514 = 右 CENTER。
+     * 这里只是候选全集，实际注册哪些由 Config.steerKeys 决定（off 的不注册）。
      */
-    private static final int[] KEY_CODES = {507, 523, 508, 510, 512, 513, 514};
+    private static final int[] ALL = {507, 523, 508, 510, 512, 513, 514};
+
+    /** 当前模式："507"→ off / forward / consume，由 DashService 在配置重载后 apply。 */
+    private static volatile java.util.Map<String, String> modes;
+    /** 上次注册到服务端的键码，重注册时先按它 remove。 */
+    private static volatile int[] registered;
 
     /** 按键回调：flag 是自定义键当前的功能值（-1 = 未设置/无功能） */
     interface KeyCb {
@@ -71,14 +77,48 @@ final class SteerKey {
         }
     }
 
+    /** 配置重载后调用：更新模式并重注册。enabled=false 时不监听任何键。bind 未完成时只记模式，连上后再 register。 */
+    static void apply(boolean enabled, java.util.Map<String, String> m) {
+        modes = enabled ? m : null;
+        if (svc != null) {
+            register();
+        }
+    }
+
     /**
      * 注册回调。第二个参数是 List&lt;EventPolicy&gt;，空列表 = 不监听任何键，
-     * 所以每个键手写一个元素：mCode=键码、mType=3、mPriority=0x0FFFFFFF、mFlag=-1，
+     * 所以每个键手写一个元素：mCode=键码、mType=3、mPriority=0x0F000000、mFlag=-1，
      * 后三个就是 EventPolicy(int) 构造器的默认值。
+     * 注意 mPriority 不能填 0x0FFFFFFF（268435455）：服务端把该值当“透传级”，
+     * 只回调 onKeyEventFlag（void 无返回），永远无法消费；低于它才走 onKeyEvent
+     * 并能用返回值拦截。0x0F000000 = GRADE_15，是“可消费”里的最高档。
+     * 全量 remove 旧集再 add 新集，服务端按 binder+code 去重，重复注册无副作用。
      */
     private static void register() {
         IBinder b = svc;
         if (b == null) {
+            return;
+        }
+        java.util.ArrayList<Integer> want = new java.util.ArrayList<>();
+        if (modes != null) {
+            for (int code : ALL) {
+                String m = modes.get(String.valueOf(code));
+                if (!"off".equals(m)) {
+                    want.add(code);
+                }
+            }
+        }
+        int[] to = new int[want.size()];
+        for (int i = 0; i < want.size(); i++) {
+            to[i] = want.get(i);
+        }
+        remove(b, registered);
+        add(b, to);
+        registered = to;
+    }
+
+    private static void add(IBinder b, int[] codes) {
+        if (codes == null || codes.length == 0) {
             return;
         }
         Parcel d = Parcel.obtain();
@@ -86,20 +126,48 @@ final class SteerKey {
         try {
             d.writeInterfaceToken(DESC);
             d.writeStrongBinder(CB);
-            d.writeInt(KEY_CODES.length);   // 列表长度
-            for (int code : KEY_CODES) {
+            d.writeInt(codes.length);   // 列表长度
+            for (int code : codes) {
                 d.writeInt(1);              // 元素非空
                 d.writeInt(code);           // mCode
                 d.writeInt(3);              // mType
-                d.writeInt(0x0FFFFFFF);     // mPriority
+                d.writeInt(0x0F000000);     // mPriority（GRADE_15，可消费的最高档）
                 d.writeInt(-1);             // mFlag
             }
             d.writeInt(0);
             boolean ok = b.transact(4, d, r, 0);
             r.readException();
-            Log.e(TAG, "steer register -> " + ok + " codes=" + java.util.Arrays.toString(KEY_CODES));
+            Log.e(TAG, "steer add -> " + ok + " codes=" + java.util.Arrays.toString(codes));
         } catch (Throwable t) {
-            Log.e(TAG, "steer register fail: " + t);
+            Log.e(TAG, "steer add fail: " + t);
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    private static void remove(IBinder b, int[] codes) {
+        if (codes == null || codes.length == 0) {
+            return;
+        }
+        Parcel d = Parcel.obtain();
+        Parcel r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(DESC);
+            d.writeStrongBinder(CB);
+            d.writeInt(codes.length);
+            for (int code : codes) {
+                d.writeInt(1);
+                d.writeInt(code);
+                d.writeInt(3);
+                d.writeInt(0x0F000000);
+                d.writeInt(-1);
+            }
+            boolean ok = b.transact(5, d, r, 0);
+            r.readException();
+            Log.e(TAG, "steer remove -> " + ok + " codes=" + java.util.Arrays.toString(codes));
+        } catch (Throwable t) {
+            Log.e(TAG, "steer remove fail: " + t);
         } finally {
             d.recycle();
             r.recycle();
@@ -119,10 +187,14 @@ final class SteerKey {
             }
             try {
                 data.enforceInterface(CB_DESC);
-                /* AIDL 的 Parcelable 参数：先写一个 int 表示非空，再 writeToParcel */
+                /* AIDL Parcelable 参数：先写一个 int 表示非空，再 writeToParcel。
+                   code 1 = onKeyEvent(KeyEvent)：只有 [1][KeyEvent]；
+                   code 2 = onKeyEventFlag(KeyEvent,int)：[1][KeyEvent][flag]。 */
                 KeyEvent ev = data.readInt() != 0 ? KeyEvent.CREATOR.createFromParcel(data) : null;
-                data.readInt();
-                int flag = code == 2 ? data.readInt() : -1;
+                int flag = -1;
+                if (code == 2) {
+                    flag = data.readInt();
+                }
                 if (ev != null) {
                     Log.e(TAG, "steer key code=" + ev.getKeyCode()
                             + " action=" + ev.getAction() + " flag=" + flag);
@@ -131,8 +203,23 @@ final class SteerKey {
                         cb.onKey(ev.getKeyCode(), flag, ev.getAction() == KeyEvent.ACTION_DOWN);
                     }
                 }
+                /* 消费控制：code 1 是同步调用，服务端读返回值决定是否拦截；
+                   AIDL 返回值前必须先 writeNoException，否则服务端 readException 会把
+                   消费标记当异常码读，消费永不生效。code 2 是 oneway，reply 为 null 不写。 */
+                if (code == 1) {
+                    String m = ev == null ? null : modes == null ? null : modes.get(String.valueOf(ev.getKeyCode()));
+                    reply.writeNoException();
+                    reply.writeInt("consume".equals(m) ? 1 : 0);
+                }
             } catch (Throwable t) {
                 Log.e(TAG, "steer cb fail: " + t);
+                try {
+                    if (code == 1) {
+                        reply.writeNoException();
+                        reply.writeInt(0);
+                    }
+                } catch (Throwable ignore) {
+                }
             }
             return true;
         }

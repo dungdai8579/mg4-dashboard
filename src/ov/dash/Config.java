@@ -9,7 +9,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 全局配置：采集节奏 + 每块屏一个 WebView。 */
 final class Config {
@@ -54,6 +57,11 @@ final class Config {
     int tripMinDur = 30;
     int tripMinOdo = 100;
 
+    /** 方向盘按键劫持：keycode_app → off(不监听) / forward(监听并透传) / consume(监听并消费)。 */
+    final LinkedHashMap<String, String> steerKeys = new LinkedHashMap<>();
+    /** 按键劫持总开关：false 时不监听任何方向盘键。 */
+    boolean steerEnabled = true;
+
     final List<Screen> screens = new ArrayList<>();
 
     static final class Screen {
@@ -71,6 +79,10 @@ final class Config {
 
     static Config defaults() {
         Config c = new Config();
+        // 方向盘键默认全 forward：保持原来「只旁观提示」的行为，不消费不静默
+        for (int code : new int[]{507, 523, 508, 510, 512, 513, 514}) {
+            c.steerKeys.put(String.valueOf(code), "forward");
+        }
         // 双屏默认都开：主屏只在桌面显示，副屏常显
         Screen main = screen(0, "ui-main.html", true);
         main.onlyOnDesktop = true;
@@ -112,6 +124,18 @@ final class Config {
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
         c.live2d = o.optString("live2d", c.live2d);
+        c.steerEnabled = o.optBoolean("steerEnabled", c.steerEnabled);
+        JSONObject sk = o.optJSONObject("steerKeys");
+        if (sk != null) {
+            Iterator<String> it = sk.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                String v = sk.optString(k, "forward");
+                if ("off".equals(v) || "consume".equals(v) || "forward".equals(v)) {
+                    c.steerKeys.put(k, v);
+                }
+            }
+        }
         JSONObject h = o.optJSONObject("http");
         if (h != null) {
             c.httpEnabled = h.optBoolean("enabled", c.httpEnabled);
@@ -169,6 +193,12 @@ final class Config {
             o.put("topCheckMs", topCheckMs);
             o.put("overlayClickable", overlayClickable);
             o.put("live2d", live2d == null ? "" : live2d);
+            o.put("steerEnabled", steerEnabled);
+            JSONObject sk = new JSONObject();
+            for (Map.Entry<String, String> e : steerKeys.entrySet()) {
+                sk.put(e.getKey(), e.getValue());
+            }
+            o.put("steerKeys", sk);
             JSONObject h = new JSONObject();
             h.put("enabled", httpEnabled);
             h.put("port", httpPort);
@@ -224,6 +254,12 @@ final class Config {
             }
         }
         return null;
+    }
+
+    /** 按键劫持模式；未配置的键按 forward（旁观不消费）。 */
+    String steerMode(int code) {
+        String v = steerKeys.get(String.valueOf(code));
+        return v == null ? "forward" : v;
     }
 
     private Config() {
